@@ -181,12 +181,14 @@ test("split, chips that need more rows than fit wrap, as many as fit", function(
     eq(layout:chips()[#layout:chips()].index, 12)
 end)
 
+-- The least room under the board has a row of buttons and two lines of moves: on a fork, a row of
+-- chips as high as a button, and no room left for a line of moves over it.
 test("split, under the biggest board in landscape the chips take the place of the moves", function()
     local layout = split(LANDSCAPE, 3, 50, "biggest")
     local r, px = layout:rects(), layout.px
     eq(r.notation, nil)
-    eq(r.chips.y, r.controls.y)
-    assert(r.chips.h >= px.notation and r.chips.h < px.chip, "chips " .. r.chips.h)
+    eq(r.chips.h, px.chip)
+    assert(r.chips.y - r.controls.y < px.notation + px.spacing, "a line of moves fits over them")
     assert_hits(layout)
 end)
 

@@ -7,6 +7,7 @@ local Rects = require("rects")
 local Rules = require("chess/rules")
 local SIZES = require("sizes")
 local Split = require("model/split")
+local Splits = require("splits")
 local eq, test = Helper.eq, Helper.test
 local center, contains, overlap = Rects.center, Rects.contains, Rects.overlap
 local ids_of = Rects.buttonIds
@@ -206,32 +207,92 @@ test("split in portrait, beside the board, the moves keep three lines, the board
     end
 end)
 
-test("split in landscape, under the board, the moves keep two lines, and one at least as wide as"
-    .. " the board when it is at its biggest and the buttons would be too small", function()
+-- At the scale of each screen: a big one with design pixels as small as on the test screens has
+-- room for wider cells, as high as a line of moves more.
+test("split in landscape, under the board, the moves keep two lines as wide as the board, the board"
+    .. " at its biggest too", function()
     for _, size in ipairs({ LANDSCAPE, { 1448, 1072 } }) do
-        local layout = split(size)
-        assert(lines_of(layout) >= Split.NOTATION_LINES.x, "at first")
+        local layout = Splits.new(size)
+        assert(lines_of(layout) >= Split.LEAST_LINES, "at first")
         drag(layout, layout:rects().divider, -800, 0)
-        eq(lines_of(layout), 1)
+        assert(lines_of(layout) >= Split.LEAST_LINES, "the board at its biggest")
         assert(layout:rects().notation.w >= layout:rects().board_frame.w, "as wide as the board")
     end
 end)
 
-test("split, the board is not made smaller for the moves", function()
-    local bare = {}
-    for key, value in pairs(SIZES) do
-        bare[key] = value
+-- The room beside the board across the split, and the room inside the window along it.
+local function across_and_along(layout)
+    local r = layout:rects()
+    if layout:splitAxis() == "y" then
+        return r.controls.w, r.inner.h
     end
-    bare.notation = 0
-    for _, size in ipairs(SCREENS) do
-        local layout, without = split(size), new(size, bare)
-        without:setSplit(true)
-        eq(layout:squareSize(), without:squareSize())
-        drag(layout, layout:rects().divider, -800, -800)
-        drag(without, without:rects().divider, -800, -800)
-        eq(layout:squareSize(), without:squareSize())
+    return r.controls.h, r.inner.w
+end
+
+-- The board is as big as fits beside the least room for the buttons and the moves: never more
+-- than leaves that room, and one pixel more of square would leave less, unless the board fills its
+-- part along the split; on a screen too small for both, it keeps its least size.
+local function assert_least_room(layout, where)
+    local least = layout.px.least_room[layout:splitAxis()]
+    local across, along = across_and_along(layout)
+    local framed = layout:rects().board_frame.w
+    local smallest = layout:squareSize() == layout.px.min_square
+    assert(across >= least or smallest, where .. "room " .. across .. " under " .. least)
+    assert(across - 8 < least or framed + 8 > along, where .. "the board could be bigger")
+end
+
+-- The same, and in landscape the moves keep the lines of the least room under the buttons.
+local function assert_least_room_and_lines(layout, where)
+    assert_least_room(layout, where)
+    if layout:splitAxis() == "x" then
+        assert(lines_of(layout) >= Split.LEAST_LINES, where .. "fewer lines of moves")
     end
-end)
+end
+
+test("split, the board gives way to the least room beside it, wherever the divider is",
+    function()
+        for _, size in ipairs(SCREENS) do
+            local layout = split(size)
+            assert_least_room(layout, "at first ")
+            drag(layout, layout:rects().divider, -800, -800)
+            assert_least_room(layout, "one way ")
+            drag(layout, layout:rects().divider, 800, 800)
+            assert_least_room(layout, "the other way ")
+        end
+        Splits.sweep(assert_least_room_and_lines)
+    end)
+
+test("split, the least room is three comfortable cells across in portrait, a row of them and two"
+    .. " lines of moves in landscape", function()
+        eq(Split.leastRoom(SIZES, "y"), 3 * SIZES.split_cell)
+        eq(Split.leastRoom(SIZES, "x"), SIZES.split_cell + SIZES.spacing + 2 * SIZES.notation)
+        local layout = split(PORTRAIT)
+        eq(layout.px.least_room, { y = Layout.px(180, SCALE), x = Layout.px(120, SCALE) })
+    end)
+
+test("split, on a screen too small for the least board and the least room, the board keeps its"
+    .. " least size and the room beside it gets what is left", function()
+        local big = {}
+        for key, value in pairs(SIZES) do
+            big[key] = value
+        end
+        big.min_square = 60
+        for _, size in ipairs({ PORTRAIT, LANDSCAPE }) do
+            local layout = new(size, big)
+            layout:setSplit(true)
+            drag(layout, layout:rects().divider, -800, -800)
+            local r, px = layout:rects(), layout.px
+            local across = across_and_along(layout)
+            eq(layout:squareSize(), px.min_square)
+            local inner_across = layout:splitAxis() == "y" and r.inner.w or r.inner.h
+            eq(across, inner_across - r.board_frame.w - px.spacing)
+            assert(across < px.least_room[layout:splitAxis()], "the room is not under its least")
+            for _, button in ipairs(layout:buttons()) do
+                assert(contains(r.controls, button.rect), button.id .. " out of the room")
+            end
+            assert(layout:button("forward") and layout:button("backward"), "no arrows")
+        end
+    end)
 
 test("split, a row with buttons in another place repaints more than the row", function()
     for _, size in ipairs({ PORTRAIT, LANDSCAPE }) do

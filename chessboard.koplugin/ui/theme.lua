@@ -27,11 +27,11 @@ Theme.SIZES = {
     spacing = 8,    -- gap between the board and a row of buttons right under it, so that their
                     -- white cards do not run into the white border of the board
     divider = 24,   -- the strip dragged to move the edge of the split screen (H18)
-    split_controls = 80, -- the least room beside the board for its buttons, split
     split_button = 80, -- the biggest a button gets, split; the room left is between the board
                        -- and the buttons
     split_cell = 60, -- the comfortable side of a button of the main row, split: the least before a
-                     -- column of them is dropped and the rest go behind the three dots (H19)
+                     -- column of them is dropped and the rest go behind the three dots (H19); the
+                     -- least room beside the board is made of it (Split.leastRoom)
     split_least = 39, -- the least side of a button, split, when the room is too small for the
                       -- comfortable one (7 mm)
     chip = 39,      -- height of a row of the chips of a fork, split, as high as a button (E01)

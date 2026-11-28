@@ -21,6 +21,23 @@ Split.MIN_TEXT_SHARE = 0.25
 -- portrait, where the room beside the board is narrow.
 Split.NOTATION_LINES = { y = 3, x = 2 }
 
+-- The least room beside the board, across the split, that the board gives way to: in portrait,
+-- LEAST_COLUMNS comfortable cells side by side, so that the buttons keep their size and the tree
+-- of moves room to indent; in landscape, a row of comfortable cells and LEAST_LINES lines of moves
+-- over it, the gap between them included.
+Split.LEAST_COLUMNS = 3
+Split.LEAST_LINES = 2
+
+-- The least room beside the board across the split, in the design pixels of sizes (as
+-- Layout.new takes them; see Split.LEAST_COLUMNS), for the axis of the split.
+function Split.leastRoom(sizes, axis)
+    local cell = sizes.split_cell or 0
+    if axis == "y" then
+        return Split.LEAST_COLUMNS * cell
+    end
+    return cell + (sizes.spacing or 0) + Split.LEAST_LINES * (sizes.notation or 0)
+end
+
 -- The axis the screen is split along: "y" when it is taller than wide, else "x".
 function Split.axis(screen_w, screen_h)
     return screen_h >= screen_w and "y" or "x"
@@ -93,12 +110,14 @@ local function parts(axis, long, cross, px, text_first, text)
 end
 
 -- The board with its coordinate strips at the start of inner across the split, centred along it,
--- as big as fits while leaving the moves and the buttons their least room beside it: the board is
--- never made smaller for the moves, the buttons are.
+-- as big as fits while leaving the moves and the buttons their least room beside it
+-- (px.least_room, by axis: see Split.leastRoom), and never smaller than its least size: on a
+-- screen too small for both, the board keeps its least size and the room beside it gets what is
+-- left. Past that, the board stops growing and stays centred.
 local function place_board(axis, inner, px)
     local inner_along, inner_cross = lengths(axis, inner.w, inner.h)
     local inner_a, inner_b = lengths(axis, inner.x, inner.y)
-    local room = math.min(inner_along, inner_cross - px.split_controls - px.spacing)
+    local room = math.min(inner_along, inner_cross - px.least_room[axis] - px.spacing)
     local square = math.max(px.min_square, math.floor((room - 2 * px.gutter) / FILES))
     local framed = FILES * square + 2 * px.gutter
     local frame = along(axis, inner_a + math.floor((inner_along - framed) / 2), framed, inner_b,

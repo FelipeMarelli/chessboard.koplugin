@@ -102,10 +102,10 @@ end
 -- squares), notation (height of the strip with the last moves, between the board and
 -- the buttons; 0 or nil for none), spacing (the gap left in place of the strip when a row
 -- takes it, and between the board and its buttons while split; 0 or nil for none), divider (how
--- thick the divider of the split is), split_controls (the least room beside the board for its
--- buttons while split) and split_button (the biggest side of a button while split; 0 or nil for
--- no limit), split_cell (the comfortable side of a button by priority while split, the least before
--- a column of them is dropped), split_least (the least side of a button while split), chip (the
+-- thick the divider of the split is), split_button (the biggest side of a button while split; 0
+-- or nil for no limit), split_cell (the comfortable side of a button by priority while split, the
+-- least before a column of them is dropped, and what the least room beside the board is made of:
+-- see Split.leastRoom), split_least (the least side of a button while split), chip (the
 -- height of a row of the chips of a fork while split) and chip_pad (the least room on each side of
 -- the text of a chip).
 function Layout.new(args)
@@ -124,7 +124,9 @@ function Layout.new(args)
         notation = optional_px(sizes.notation, scale),
         spacing = optional_px(sizes.spacing, scale),
         divider = optional_px(sizes.divider, scale),
-        split_controls = optional_px(sizes.split_controls, scale),
+        -- The least room beside the board while split, by the axis of the split.
+        least_room = { x = optional_px(Split.leastRoom(sizes, "x"), scale),
+            y = optional_px(Split.leastRoom(sizes, "y"), scale) },
         split_button = optional_px(sizes.split_button, scale),
         split_cell = optional_px(sizes.split_cell, scale),
         split_least = optional_px(sizes.split_least, scale),

@@ -136,14 +136,18 @@ test("at the default split, two rows of three in portrait, one row in landscape"
         { "flip", "edit", BACK, "fork", "backward", "forward" } })
 end)
 
-test("the board at its biggest: a narrow column in portrait, every button under it in landscape",
+-- The board gives way to the least room beside it (Split.leastRoom): three comfortable cells
+-- across in portrait, a row of them and two lines of moves in landscape.
+test("the board at its biggest: two rows of three in portrait, one row in landscape, with the dots",
     function()
-        local closed = grids(place_divider(split(PORTRAIT), "biggest"))
-        eq(closed, { { "cut", DOTS }, { "edit", "reset" }, { "flip", "fork" },
-            { "backward", "forward" } })
-        closed = grids(place_divider(split(LANDSCAPE), "biggest"))
-        eq(closed, { { "flip", "edit", "reset", "cut", "close", "float", "swap", "dark", "qr",
-            "fork", "backward", "forward" } })
+        local closed, open = grids(place_divider(split(PORTRAIT), "biggest"))
+        eq(closed, { { "flip", "edit", DOTS }, { "fork", "backward", "forward" } })
+        eq(open, { { "qr" }, { "float", "swap", "dark" }, { "reset", "cut", "close" },
+            { "flip", "edit", BACK }, { "fork", "backward", "forward" } })
+        closed, open = grids(place_divider(split(LANDSCAPE), "biggest"))
+        eq(closed, { { "flip", "edit", "reset", DOTS, "fork", "backward", "forward" } })
+        eq(open, { { "cut", "close", "float", "swap", "dark", "qr" },
+            { "flip", "edit", "reset", BACK, "fork", "backward", "forward" } })
     end)
 
 -- With the fork button among those that step along the line (E01), the least cells are six: in
@@ -201,8 +205,24 @@ test("the dots open the drawer and turn into back in the same cell, which closes
     eq(layout:buttonRect("swap"), nil)
 end)
 
+-- Comfortable cells as small as the least ones: every button fits in a row under the board at its
+-- biggest in landscape.
+local function all_in_one_row()
+    local sizes = {}
+    for key, value in pairs(SIZES) do
+        sizes[key] = value
+    end
+    sizes.split_cell = SIZES.split_least
+    local layout = Layout.new{ screen_w = LANDSCAPE[1], screen_h = LANDSCAPE[2],
+        scale = Layout.scaleFor(LANDSCAPE[1], LANDSCAPE[2]), sizes = sizes }
+    layout:setOpen(true)
+    layout:setSplit(true)
+    return place_divider(layout, "biggest")
+end
+
 test("with every button showing there is no drawer to open", function()
-    local layout = place_divider(split(LANDSCAPE), "biggest")
+    local layout = all_in_one_row()
+    eq(#layout:buttons(), #PRIORITY)
     eq(layout:setDrawer(true), false)
     eq(layout:isDrawerOpen(), false)
     eq(split(PORTRAIT):setDrawer(false), false)
@@ -415,9 +435,18 @@ test("wherever the divider is, on any screen and either way round, the grid keep
         Splits.sweep(assert_any_room)
     end)
 
-test("the sweep reaches the room under the biggest board in landscape, 80 design pixels", function()
-    local layout = place_divider(split(LANDSCAPE), "biggest")
-    local r = layout:rects()
-    assert(r.controls.h <= layout.px.split_controls + layout.px.spacing, "room " .. r.controls.h)
-    assert(layout:buttons()[1].rect.h < layout.px.split_cell, "the cells did not get smaller")
-end)
+test("the sweep reaches the least room beside the board, where the cells keep their comfortable"
+    .. " size", function()
+        for _, size in ipairs(Splits.SWEEP) do
+            local layout = place_divider(split(size), "biggest")
+            local r, axis = layout:rects(), layout:splitAxis()
+            local across = axis == "y" and r.controls.w or r.controls.h
+            local least = layout.px.least_room[axis]
+            assert(across >= least and across < least + 8, size[1] .. "x" .. size[2] .. ": room "
+                .. across .. ", least " .. least)
+            for _, button in ipairs(layout:buttons()) do
+                assert(math.min(button.rect.w, button.rect.h) >= layout.px.split_cell,
+                    size[1] .. "x" .. size[2] .. ": " .. button.id .. " smaller than comfortable")
+            end
+        end
+    end)
