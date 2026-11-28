@@ -94,6 +94,14 @@ local function split(self, on)
     reshape(self, true, self.layout.setSplit, on)
 end
 
+-- Opens or closes the drawer of the split screen's buttons; only the room beside the board, its
+-- buttons and its moves, is repainted.
+local function set_drawer(self, open)
+    if self.layout:setDrawer(open) then
+        self:refresh(self.layout:rects().controls)
+    end
+end
+
 -- How long the hint on moving the window stays.
 local HINT_SECONDS = 2
 
@@ -131,6 +139,8 @@ local ACTIONS = {
     split = function(self) split(self, true) end,
     float = function(self) split(self, false) end,
     swap = function(self) repaint_if(self, self.layout:swapSplit()) end,
+    open_drawer = function(self) set_drawer(self, true) end,
+    close_drawer = function(self) set_drawer(self, false) end,
     qr = show_qr,
     dark = function(self) repaint_if(self, self.session:toggleDark()) end,
     clear = function(self) repaint_if(self, self.session:clearBoard()) end,

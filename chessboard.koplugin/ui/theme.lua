@@ -259,7 +259,7 @@ function Theme.piece(letter, size)
 end
 
 -- Buttons whose icon is the file of another one.
-local ICON_FILES = { clear = "reset" }
+local ICON_FILES = { clear = "reset", open_drawer = "more", close_drawer = "back" }
 
 -- The icon of a button, side pixels wide.
 function Theme.icon(name, side)
