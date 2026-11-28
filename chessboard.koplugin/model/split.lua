@@ -5,6 +5,7 @@
 -- its buttons go beside it, on the far side from the book: to its right in portrait, under it in
 -- landscape. A divider on the edge of the board's part, next to the book, is dragged to give
 -- the book more or less room. Rectangles are plain tables { x, y, w, h } in whole pixels.
+local Chips = require("model/chips")
 local Rect = require("model/rect")
 
 local Split = {}
@@ -144,28 +145,53 @@ local function beside_frame(axis, controls, frame)
     return along(axis, frame_a, framed, b, cross)
 end
 
+-- The chips of a fork (args.chips, the least width of each one, and args.current, the number of
+-- the one of the current line) in the room of controls above top, the gap of the moves under them:
+-- rows of chips as high as px.chip, with the same edges as the grid, as many as they need while a
+-- line of moves fits above them; one row when it does not, lower when the room is, but never lower
+-- than a line of moves. Returns the chips placed (see Chips.place), the block of their rows and
+-- its top; none when there are no chips or no room for them, as with the drawer open over it all.
+local function place_chips(controls, grid, px, args, top)
+    local needs = args.chips or {}
+    local bottom = top - px.spacing
+    local room = bottom - controls.y
+    if #needs == 0 or room < math.max(px.notation, 1) then
+        return nil, nil, top
+    end
+    local h = math.min(px.chip, room)
+    local most = math.max(1, math.floor((room - px.notation - px.spacing) / h))
+    local w = grid.right - grid.left
+    local fit = Chips.fit(needs, w, most, args.current)
+    local block = { x = grid.left, y = bottom - fit.rows * h, w = w, h = fit.rows * h }
+    return Chips.place(fit, block), block, block.y
+end
+
 -- The buttons by priority at the foot of the room beside the board, the drawer above them when
--- open (rows of the same cells), and the moves over the room left above both, when a line fits.
+-- open (rows of the same cells), the chips of a fork above them (see place_chips), and the moves
+-- over the room left above it all, when a line fits.
 local function place_by_priority(controls, px, row)
     local grid = Split.priorityGrid(controls, px, row.count, row.navigation)
     local rows = grid.rows + (row.drawer and grid.drawer_rows or 0)
     local top = controls.y + controls.h - rows * grid.h
     local buttons = Rect.band(controls, top, controls.y + controls.h)
+    local chips, block
+    chips, block, top = place_chips(controls, grid, px, row, top)
     local moves = Rect.band(controls, controls.y, top - px.spacing)
     if px.notation > 0 and moves.h >= px.notation then
-        return moves, buttons, grid
+        return moves, buttons, grid, chips, block
     end
-    return nil, buttons, grid
+    return nil, buttons, grid, chips, block
 end
 
 -- Every rect of the split, as Layout:rects names them (controls is the room beside the board, for
--- the moves and the buttons; for a row by priority, as long as the board along the split), the
--- side of a square, the board with its coordinates, and the grid of Split.priorityGrid when the
--- row shown is by priority. args: screen_w, screen_h, px (the sizes in pixels, as Layout keeps
--- them), text_first (the book above or on the left), text (its room along the split, from
+-- the moves and the buttons; for a row by priority, as long as the board along the split; chips,
+-- the block of the chips of a fork), the side of a square, the board with its coordinates, the
+-- grid of Split.priorityGrid when the row shown is by priority, and its chips placed (see
+-- place_chips). args: screen_w, screen_h, px (the sizes in pixels, as Layout keeps them),
+-- text_first (the book above or on the left), text (its room along the split, from
 -- Split.textLength), count (how many buttons the row shown has) and, for a row by priority,
--- navigation (how many of them step along the line) and drawer (whether the drawer of the buttons
--- hidden is open).
+-- navigation (how many of them step along the line), drawer (whether the drawer of the buttons
+-- hidden is open), chips and current (the chips of a fork: see place_chips).
 function Split.rects(args)
     local px = args.px
     local axis = Split.axis(args.screen_w, args.screen_h)
@@ -174,15 +200,16 @@ function Split.rects(args)
     local square, frame, controls = place_board(axis, rects.inner, px)
     local g, side = px.gutter, FILES * square
     rects.board = { x = frame.x + g, y = frame.y + g, w = side, h = side }
-    local grid
+    local grid, chips
     if args.navigation then
         controls = beside_frame(axis, controls, frame)
-        rects.notation, rects.buttons, grid = place_by_priority(controls, px, args)
+        rects.notation, rects.buttons, grid, chips, rects.chips =
+            place_by_priority(controls, px, args)
     else
         rects.notation, rects.buttons = place_controls(axis, controls, px, args.count)
     end
     rects.controls = controls
-    return rects, square, frame, grid
+    return rects, square, frame, grid, chips
 end
 
 -- Buttons by priority ---------------------------------------------------------------------------

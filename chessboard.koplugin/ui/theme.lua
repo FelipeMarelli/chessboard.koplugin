@@ -34,6 +34,8 @@ Theme.SIZES = {
                      -- column of them is dropped and the rest go behind the three dots (H19)
     split_least = 39, -- the least side of a button, split, when the room is too small for the
                       -- comfortable one (7 mm)
+    chip = 39,      -- height of a row of the chips of a fork, split, as high as a button (E01)
+    chip_pad = 8,   -- the least room on each side of the text of a chip, its card's gap included
     lift = 6,       -- frame of the window while it is held by its move button
 }
 

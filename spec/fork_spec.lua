@@ -1,0 +1,215 @@
+-- E01: where the chips of a fork go, floating and split, and which chip a tap hits
+-- (Layout:useChips, Layout:chips and the chips of model/split.lua).
+local Helper = require("helper")
+local Layout = require("model/layout")
+local Rects = require("rects")
+local SIZES = require("sizes")
+local Splits = require("splits")
+local eq, test = Helper.eq, Helper.test
+local center, contains, overlap = Rects.center, Rects.contains, Rects.overlap
+
+local PORTRAIT, LANDSCAPE = Splits.PORTRAIT, Splits.LANDSCAPE
+
+-- Gives a layout count chips whose texts are width pixels wide, the one of current (the last one
+-- when nil) that of the current line.
+local function forked(layout, count, width, current)
+    local widths = {}
+    for i = 1, count do
+        widths[i] = width
+    end
+    layout:useChips(function() return widths, current or count end)
+    return layout
+end
+
+local function floating(size)
+    local layout = Layout.new{ screen_w = size[1], screen_h = size[2],
+        scale = Layout.scaleFor(size[1], size[2]), sizes = SIZES }
+    layout:setOpen(true)
+    return layout
+end
+
+-- The numbers of the chips shown, in order.
+local function indexes(layout)
+    local list = {}
+    for i, chip in ipairs(layout:chips()) do
+        list[i] = chip.index
+    end
+    return list
+end
+
+-- A tap in the middle of each chip hits it.
+local function assert_hits(layout, where)
+    for _, chip in ipairs(layout:chips()) do
+        eq(layout:hit(center(chip.rect)), { zone = "chip", chip = chip.index },
+            (where or "") .. "chip " .. chip.index)
+    end
+end
+
+-- Floating ----------------------------------------------------------------------------------------
+
+test("off a fork there are no chips, and the strip of moves is there", function()
+    local layout = floating(PORTRAIT)
+    eq(layout:chips(), {})
+    eq(layout:rects().chips, nil)
+    assert(layout:rects().notation, "no strip")
+end)
+
+test("floating, the chips take the place of the strip, in one row of chips as wide", function()
+    local layout = floating(PORTRAIT)
+    local strip = layout:rects().notation
+    forked(layout, 3, 50)
+    local r = layout:rects()
+    eq(r.notation, nil)
+    eq(r.chips, strip)
+    local chips = layout:chips()
+    eq(indexes(layout), { 1, 2, 3 })
+    eq(chips[1].rect.x, strip.x)
+    eq(chips[3].rect.x + chips[3].rect.w, strip.x + strip.w)
+    for _, chip in ipairs(chips) do
+        eq({ chip.rect.y, chip.rect.h }, { strip.y, strip.h })
+        assert(math.abs(chip.rect.w - chips[1].rect.w) <= 1, "chips not as wide")
+    end
+    assert_hits(layout)
+end)
+
+test("floating, chips that do not fit are left out, never the one of the current line", function()
+    local layout = forked(floating(PORTRAIT), 12, 80, 9)
+    local shown = indexes(layout)
+    assert(#shown < 12, "they all fit")
+    eq(shown[#shown], 9)
+    for i = 2, #shown do
+        eq(shown[i], shown[i - 1] + 1)
+    end
+    eq(indexes(forked(floating(PORTRAIT), 12, 80, 1))[1], 1)
+end)
+
+test("floating, the chips leave the strip to the editor's pieces", function()
+    local layout = forked(floating(PORTRAIT), 2, 50)
+    layout:showRow("edit")
+    eq(layout:chips(), {})
+    eq(layout:rects().chips, nil)
+end)
+
+-- Split -------------------------------------------------------------------------------------------
+
+local function split(size, count, width, where)
+    return forked(Splits.placeDivider(Splits.new(size), where), count, width)
+end
+
+test("split, the chips are rows between the moves and the buttons, as high as a button", function()
+    local layout = split(PORTRAIT, 3, 50)
+    local r, px = layout:rects(), layout.px
+    local block = r.chips
+    eq(block.y + block.h + px.spacing, r.buttons.y)
+    eq(r.notation.y + r.notation.h + px.spacing, block.y)
+    eq(#layout:chips(), 3)
+    for _, chip in ipairs(layout:chips()) do
+        eq(chip.rect.h, px.chip)
+    end
+    assert_hits(layout)
+end)
+
+test("split, the chips have the edges of the grid of buttons", function()
+    for _, size in ipairs({ PORTRAIT, LANDSCAPE }) do
+        local layout = split(size, 2, 50)
+        local r, rows = layout:rects(), Rects.rowsOf(layout:buttons())
+        local bottom = rows[#rows]
+        eq(r.chips.x, bottom[1].rect.x)
+        eq(r.chips.x + r.chips.w, bottom[#bottom].rect.x + bottom[#bottom].rect.w)
+    end
+end)
+
+test("split, the moves give up their room on a fork and take it back off it", function()
+    local layout = Splits.new(PORTRAIT)
+    local before = layout:rects().notation
+    forked(layout, 2, 50)
+    assert(layout:rects().notation.h < before.h, "the moves kept their room")
+    forked(layout, 0, 50)
+    eq(layout:rects().notation, before)
+end)
+
+test("split, chips that need more rows than fit wrap, as many as fit", function()
+    local layout = split(PORTRAIT, 3, 150)
+    eq(#Rects.rowsOf(layout:chips()), 3)
+    layout = split(LANDSCAPE, 12, 150, "biggest")
+    assert(#layout:chips() < 12, "they all fit")
+    eq(layout:chips()[#layout:chips()].index, 12)
+end)
+
+test("split, under the biggest board in landscape the chips take the place of the moves", function()
+    local layout = split(LANDSCAPE, 3, 50, "biggest")
+    local r, px = layout:rects(), layout.px
+    eq(r.notation, nil)
+    eq(r.chips.y, r.controls.y)
+    assert(r.chips.h >= px.notation and r.chips.h < px.chip, "chips " .. r.chips.h)
+    assert_hits(layout)
+end)
+
+test("split, with the drawer open over all the room the chips do not show", function()
+    local layout = split(PORTRAIT, 3, 50)
+    layout:setDrawer(true)
+    eq(layout:chips(), {})
+    eq(layout:rects().chips, nil)
+    layout:setDrawer(false)
+    eq(#layout:chips(), 3)
+end)
+
+-- Any room ----------------------------------------------------------------------------------------
+
+-- Every chip shown inside the room beside the board and the edges of the grid, at least a line of
+-- moves high and no higher than a button, apart from the others, the buttons, the moves and the
+-- board; the chips of a row as wide, but for a pixel; the block of them a gap above the buttons
+-- and under the moves; and a tap on each one hits it.
+local function assert_chips(layout, where)
+    local r, px = layout:rects(), layout.px
+    local chips, block = layout:chips(), r.chips
+    if #chips == 0 then
+        return
+    end
+    eq(block.y + block.h + px.spacing, r.buttons.y, where .. "the gap under the chips")
+    if r.notation then
+        eq(r.notation.y + r.notation.h + px.spacing, block.y, where .. "the gap over the chips")
+    end
+    for i, chip in ipairs(chips) do
+        local rect = chip.rect
+        assert(contains(block, rect) and contains(r.controls, rect), where .. "chip out of room")
+        assert(rect.h >= px.notation and rect.h <= px.chip, where .. "chip " .. rect.h .. " high")
+        assert(not overlap(rect, r.board_frame), where .. "chip on the board")
+        assert(not (r.notation and overlap(rect, r.notation)), where .. "chip on the moves")
+        for _, button in ipairs(layout:buttons()) do
+            assert(not overlap(rect, button.rect), where .. "chip on " .. button.id)
+        end
+        for j = i + 1, #chips do
+            assert(not overlap(rect, chips[j].rect), where .. "chips on each other")
+        end
+    end
+    for _, row in ipairs(Rects.rowsOf(chips)) do
+        for _, chip in ipairs(row) do
+            assert(math.abs(chip.rect.w - row[1].rect.w) <= 1, where .. "chips not as wide")
+        end
+    end
+    assert_hits(layout, where)
+end
+
+-- The chips of a fork wherever the divider is, closed (the current one always shows) and with the
+-- drawer open.
+local function assert_fork(layout, where)
+    local shown = {}
+    for _, index in ipairs(indexes(layout)) do
+        shown[index] = true
+    end
+    local _, current = layout.chip_source()
+    assert(shown[current], where .. "the current chip is not shown")
+    assert_chips(layout, where)
+    if layout:setDrawer(true) then
+        assert_chips(layout, where .. "drawer ")
+        layout:setDrawer(false)
+    end
+end
+
+for _, case in ipairs({ { 3, 90 }, { 8, 60 } }) do
+    test(string.format("wherever the divider is, on any screen and either way round, %d chips"
+        .. " keep their rules", case[1]), function()
+        Splits.sweep(assert_fork, function(layout) forked(layout, case[1], case[2]) end)
+    end)
+end

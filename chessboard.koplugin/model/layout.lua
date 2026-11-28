@@ -5,6 +5,7 @@
 --
 -- The window is either floating over the page or split: on a part of the screen of its own, with
 -- the book on the other part (model/split.lua).
+local Chips = require("model/chips")
 local Rect = require("model/rect")
 local Split = require("model/split")
 
@@ -104,7 +105,9 @@ end
 -- thick the divider of the split is), split_controls (the least room beside the board for its
 -- buttons while split) and split_button (the biggest side of a button while split; 0 or nil for
 -- no limit), split_cell (the comfortable side of a button by priority while split, the least before
--- a column of them is dropped) and split_least (the least side of a button while split).
+-- a column of them is dropped), split_least (the least side of a button while split), chip (the
+-- height of a row of the chips of a fork while split) and chip_pad (the least room on each side of
+-- the text of a chip).
 function Layout.new(args)
     local self = setmetatable({}, Layout)
     local scale = args.scale
@@ -125,7 +128,10 @@ function Layout.new(args)
         split_button = optional_px(sizes.split_button, scale),
         split_cell = optional_px(sizes.split_cell, scale),
         split_least = optional_px(sizes.split_least, scale),
+        chip = optional_px(sizes.chip, scale),
+        chip_pad = optional_px(sizes.chip_pad, scale),
     }
+    self.chip_source = function() return {}, 0 end
     self.open = false
     self.row = MAIN_ROW
     self.split = false
@@ -297,11 +303,36 @@ function Layout:textLength()
     return Split.textLength(self.screen_w, self.screen_h, self.px, self.text_share)
 end
 
+-- Chips -------------------------------------------------------------------------------------------
+--
+-- On a fork, the continuations of the position shown show as chips to tap: split, in rows between
+-- the moves and the buttons; floating, in one row in the place of the strip of moves.
+
+-- Tells the layout where to find the chips of the position shown: source() gives the width the
+-- text of each one takes, in pixels, in order, and the number of the one of the current line; an
+-- empty list off a fork.
+function Layout:useChips(source)
+    self.chip_source = source
+end
+
+-- The least width of each chip of the position shown, its text with room on both sides, and the
+-- number of the one of the current line.
+local function chip_needs(self)
+    local widths, current = self.chip_source()
+    local needs = {}
+    for i, w in ipairs(widths) do
+        needs[i] = w + 2 * self.px.chip_pad
+    end
+    return needs, current
+end
+
 function Layout:splitRects()
     local navigation = SPLIT_NAVIGATION[self.row]
+    local chips, current = chip_needs(self)
     return Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h, px = self.px,
         text_first = self.text_first, text = self:textLength(), count = #SPLIT_ROWS[self.row],
-        navigation = navigation and #navigation, drawer = self.drawer }
+        navigation = navigation and #navigation, drawer = self.drawer, chips = chips,
+        current = current }
 end
 
 -- The board takes the biggest square that fits its part of the screen.
@@ -487,9 +518,10 @@ local function add_gutters(rects, frame, g)
 end
 
 -- The rects of the window: window, board, buttons (the row or the grid of buttons), inner (inside
--- the border, where a point is taken to the nearest part), and notation, board_frame and the
--- strips of coordinates when there are. While split, also reader (the book's part of the screen)
--- and divider.
+-- the border, where a point is taken to the nearest part), and notation, chips (the block of the
+-- chips of a fork), board_frame and the strips of coordinates when there are. While split, also
+-- reader (the book's part of the screen) and divider. Floating, the chips take the place of the
+-- strip of moves, unless the row shown has upper buttons to put there.
 function Layout:rects()
     if self.split then
         local rects, _, frame = self:splitRects()
@@ -509,7 +541,9 @@ function Layout:rects()
         buttons = { x = left, y = top + framed + n, w = framed, h = p.row },
     }
     if n > 0 and not self:isOneRow() then
-        rects.notation = { x = left, y = top + framed, w = framed, h = n }
+        local strip = { x = left, y = top + framed, w = framed, h = n }
+        local forked = #chip_needs(self) > 0 and not ROWS[self.row].upper
+        rects[forked and "chips" or "notation"] = strip
     end
     add_gutters(rects, { x = left, y = top, w = framed, h = framed }, g)
     return rects
@@ -618,6 +652,22 @@ function Layout:buttonRect(id)
     return button and button.rect
 end
 
+-- The chips of the position shown, each as { index, rect }: index, its number among the
+-- continuations. Those that do not fit are left out, never the one of the current line. Empty off
+-- a fork.
+function Layout:chips()
+    if self.split then
+        local _, _, _, _, chips = self:splitRects()
+        return chips or {}
+    end
+    local block = self:rects().chips
+    if not block then
+        return {}
+    end
+    local needs, current = chip_needs(self)
+    return Chips.place(Chips.fit(needs, block.w, 1, current), block)
+end
+
 -- The column and row on screen (0 to 7, from the top left) of a square.
 local function cell(sq, flipped)
     local file, rank = (sq - 1) % FILES, math.floor((sq - 1) / FILES)
@@ -690,7 +740,8 @@ end
 -- Which part of the window a point falls on, or nil when the window is closed or the point is
 -- outside it. The thin border counts as the part next to it, and the gutters as the board,
 -- without a square; the strip of moves is its own zone, which does nothing. A disabled button is
--- like the row between buttons; one that shows another row says which, in opens.
+-- like the row between buttons; one that shows another row says which, in opens. A chip of a fork
+-- says the number of its continuation, in chip.
 function Layout:hit(x, y, flipped)
     local r = self:rects()
     if not (self.open and Rect.hasPoint(r.window, x, y)) then
@@ -704,6 +755,11 @@ function Layout:hit(x, y, flipped)
     for _, button in ipairs(self:buttons()) do
         if Rect.hasPoint(button.rect, x, y) and button.enabled then
             return { zone = "button", button = button.id, opens = Layout.rowOpenedBy(button.id) }
+        end
+    end
+    for _, chip in ipairs(self:chips()) do
+        if Rect.hasPoint(chip.rect, x, y) then
+            return { zone = "chip", chip = chip.index }
         end
     end
     if Rect.hasPoint(board, x, y) then
