@@ -5,11 +5,12 @@ local Layout = require("model/layout")
 local Rects = require("rects")
 local SIZES = require("sizes")
 local Split = require("model/split")
+local Splits = require("splits")
 local eq, test = Helper.eq, Helper.test
 local center, contains, overlap = Rects.center, Rects.contains, Rects.overlap
 local ids_of = Rects.buttonIds
 
-local PORTRAIT, LANDSCAPE = { 632, 840 }, { 840, 632 }
+local PORTRAIT, LANDSCAPE = Splits.PORTRAIT, Splits.LANDSCAPE
 -- The buttons of the main row split, by priority, and those that step along the line: E01 put the
 -- fork button third, and cut after reset.
 local PRIORITY = { "forward", "backward", "fork", "flip", "edit", "reset", "cut", "close", "float",
@@ -17,25 +18,7 @@ local PRIORITY = { "forward", "backward", "fork", "flip", "edit", "reset", "cut"
 local NAVIGATION = { "fork", "backward", "forward" }
 local DOTS, BACK = "open_drawer", "close_drawer"
 
--- A layout split on a screen, with the scale of the screen and the sizes of ui/theme.lua.
-local function split(size)
-    local layout = Layout.new{ screen_w = size[1], screen_h = size[2],
-        scale = Layout.scaleFor(size[1], size[2]), sizes = SIZES }
-    layout:setOpen(true)
-    layout:setSplit(true)
-    return layout
-end
-
--- Puts the divider where the board is at its biggest ("biggest") or its smallest ("smallest");
--- else it stays where it is first.
-local function place_divider(layout, where)
-    local least, most = Split.textLimits(layout.screen_w, layout.screen_h, layout.px)
-    local texts = { biggest = least, smallest = most }
-    if texts[where] then
-        layout:setTextLength(texts[where])
-    end
-    return layout
-end
+local split, place_divider = Splits.new, Splits.placeDivider
 
 -- The ids of the buttons shown, row by row from the top, each row from the left.
 local function grid_rows(layout)
@@ -427,25 +410,9 @@ local function assert_any_room(layout, where)
     layout:setDrawer(false)
 end
 
--- Screens of the sweep: the test screens, a bigger and a smaller one, each way round.
-local SWEEP = { PORTRAIT, LANDSCAPE, { 1072, 1448 }, { 1448, 1072 }, { 480, 640 }, { 640, 480 } }
-
 test("wherever the divider is, on any screen and either way round, the grid keeps its rules",
     function()
-        for _, size in ipairs(SWEEP) do
-            for _, text_first in ipairs({ true, false }) do
-                local layout = split(size)
-                if not text_first then
-                    layout:swapSplit()
-                end
-                local least, most = Split.textLimits(size[1], size[2], layout.px)
-                for text = least, most do
-                    layout:setTextLength(text)
-                    assert_any_room(layout, string.format("%dx%d, book %s, text %d: ", size[1],
-                        size[2], text_first and "first" or "second", text))
-                end
-            end
-        end
+        Splits.sweep(assert_any_room)
     end)
 
 test("the sweep reaches the room under the biggest board in landscape, 80 design pixels", function()
