@@ -127,15 +127,22 @@ Theme.STATUS = {
 -- gray of the moves off the current line, a tone lighter than color and still easy to read on 16
 -- grays (not yet tried on the Kindle), and of the marks of the strip: a ring after a move with
 -- alternatives, mark_radius a share of the text high, mark_stroke thick and mark_gap after the
--- move, and the parenthesis before the variation shown.
+-- move, and the parenthesis before the variation shown. bar: the gray of the bar on the left of
+-- each variation of the tree, bar_width wide and bar_gap before its text, so that its depth reads
+-- as a count of bars, starting bar_inset under the top of its first line so that two variations
+-- one after another show as two; in color when the variation is on the current line.
 Theme.NOTATION = {
     background = Theme.GRAY.surface,
     color = gray(0x00),
     off_line = gray(0x66),
+    bar = gray(0x99),
     text_share = 0.6,
     gap = 9,
     pad = 6,
-    indent = 12,
+    indent = 20,
+    bar_width = 2,
+    bar_gap = 4,
+    bar_inset = 4,
     mark_radius = 0.16,
     mark_stroke = 1,
     mark_gap = 2,
@@ -174,7 +181,8 @@ local DARK = {
     MARK = { selected = gray(0x00), target = gray(0x22), capture = gray(0x22),
         check = gray(0x44) },
     STATUS = { color = gray(0xFF) },
-    NOTATION = { background = gray(0x44), color = gray(0xFF), off_line = gray(0xBB) },
+    NOTATION = { background = gray(0x44), color = gray(0xFF), off_line = gray(0xBB),
+        bar = gray(0x88) },
     LABEL = { on_gutter = gray(0xFF), on_light = gray(0x44), on_dark = gray(0xFF) },
 }
 

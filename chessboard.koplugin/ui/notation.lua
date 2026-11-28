@@ -52,6 +52,7 @@ local function sizes_of(height)
         gap = Theme.px(style.gap),
         pad = Theme.px(style.pad),
         indent = Theme.px(style.indent),
+        bar = { width = Theme.px(style.bar_width), gap = Theme.px(style.bar_gap) },
         radius = radius,
         mark_gap = mark_gap,
         mark = mark_gap + 2 * radius + 1,
@@ -129,19 +130,33 @@ function Strip.lines(room, session)
     local sizes = sizes_of(room.line)
     local width_of = measurer(sizes)
     local lines = session:notationLines(width_of, { width = room.rect.w - 2 * sizes.pad,
-        rows = room.rows, indent = sizes.indent, tree = room.tree })
+        rows = room.rows, indent = sizes.indent, tree = room.tree, bar = sizes.bar })
     return lines, sizes, width_of
 end
 
+-- Paints the bars of a line of the tree on its row, from left, as high as the row so that those
+-- of the rows under it join them; the one that starts there a little lower.
+local function paint_bars(bb, row, bars, left)
+    local style = Theme.NOTATION
+    local inset = Theme.px(style.bar_inset)
+    for _, bar in ipairs(bars) do
+        local top = bar.starts and inset or 0
+        Kit.fill(bb, { x = left + bar.x, y = row.y + top, w = bar.w, h = row.h - top },
+            bar.on_line and style.color or style.bar)
+    end
+end
+
 -- Paints the room of the moves with its lines (see Strip.lines), one under another from its top,
--- each from its left and its indent, inside the pad at both ends.
+-- each from its left and its indent after its bars, inside the pad at both ends.
 function Strip.paint(bb, room, session)
     local rect = room.rect
     Kit.fill(bb, rect, Theme.NOTATION.background)
     local lines, sizes, width_of = Strip.lines(room, session)
+    local left = rect.x + sizes.pad
     for i, line in ipairs(lines) do
         local row = { x = rect.x, y = rect.y + (i - 1) * room.line, w = rect.w, h = room.line }
-        paint_parts(bb, row, line.parts, sizes, width_of, rect.x + sizes.pad + line.indent,
+        paint_bars(bb, row, line.bars, left)
+        paint_parts(bb, row, line.parts, sizes, width_of, left + line.indent,
             rect.x + rect.w - sizes.pad)
     end
 end
