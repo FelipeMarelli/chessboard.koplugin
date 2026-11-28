@@ -4,11 +4,10 @@ local Game = require("chess/game")
 local Helper = require("helper")
 local Layout = require("model/layout")
 local Preferences = require("model/preferences")
+local SIZES = require("sizes")
 local Session = require("model/session")
 local eq, test = Helper.eq, Helper.test
 
-local SIZES = { row = 39, button = 39, border = 2, margin = 11, min_square = 29, size_step = 6,
-    gutter = 14, notation = 26, spacing = 8, divider = 24, split_controls = 80, split_button = 80 }
 local PORTRAIT, BIG = { 632, 840 }, { 1072, 1448 }
 
 local function new_layout(size)

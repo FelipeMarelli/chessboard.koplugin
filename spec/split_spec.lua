@@ -5,14 +5,13 @@ local Layout = require("model/layout")
 local Rect = require("model/rect")
 local Rects = require("rects")
 local Rules = require("chess/rules")
+local SIZES = require("sizes")
 local Split = require("model/split")
 local eq, test = Helper.eq, Helper.test
 local center, contains, overlap = Rects.center, Rects.contains, Rects.overlap
 local ids_of = Rects.buttonIds
 
--- The sizes of ui/theme.lua, in design pixels; on the emulator one is 1.05 pixels.
-local SIZES = { row = 39, button = 39, border = 2, margin = 11, min_square = 29, size_step = 6,
-    gutter = 14, notation = 26, spacing = 8, divider = 24, split_controls = 80, split_button = 80 }
+-- On the emulator a design pixel is 1.05 pixels.
 local SCALE = Layout.scaleFor(632, 840)
 local MIN_TOUCH = 39 * SCALE
 local PORTRAIT, LANDSCAPE = { 632, 840 }, { 840, 632 }
