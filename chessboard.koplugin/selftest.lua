@@ -1610,11 +1610,24 @@ local NOTES = { { 6, "d4d5 a5c4 a2a4" }, { 1, "b2b3 c4b6" }, { 4, "a2a4 c8d7" } 
 -- main line, from the start of the game.
 local MORE = { { 0, "e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1" }, { 2, "a7a6" } }
 local AT_END = { { 0, "c1g5 c8b7" }, { 2, "c1e3 c8e6" }, { 1, "" } }
+-- Two variations one after another, from the start: the King's Gambit, 1. e4 e5 2. f4 exf4 3. Nf3
+-- d5 4. exd5, with 2...d5 3. fxe5 Qf6 4. exf6 Nxf6 and 3. g3 fxg3 4. hxg3 h5 5. Rxh5 Rxh5; the
+-- position shown after 3. g3.
+local TWO_FORKS = { { 0, "e2e4 e7e5 f2f4 e5f4 g1f3 d7d5 e4d5" }, { 4, "d7d5 f4e5 d8f6 e5f6 g8f6" },
+    { 5, "e5f4 g2g3 f4g3 h2g3 h7h5 h1h5 h8h5" }, { 5, "" } }
 
 -- Steps back count moves with the backward button.
 local function step_back(t, plugin, count)
     for _ = 1, count do
         tap_buttons(t, plugin, "backward")
+    end
+end
+
+-- Taps a button, and closes the drawer of the split screen if it had to open for it.
+local function tap_closing_drawer(t, plugin, id)
+    tap_buttons(t, plugin, id)
+    if plugin.layout:isDrawerOpen() then
+        tap_buttons(t, plugin, "close_drawer")
     end
 end
 
@@ -1636,8 +1649,8 @@ local WRITTEN = {
     open = function() return "(" end,
 }
 
--- The lines the room of the moves shows, each as "indent:text", in one string; and whether the
--- current move is among them.
+-- The lines the room of the moves shows, each as "indent:text" and a "|" for each bar, in one
+-- string; and whether the current move is among them.
 local function shown_lines(plugin)
     local room = plugin.layout:movesRoom()
     local list, current = {}, false
@@ -1647,9 +1660,22 @@ local function shown_lines(plugin)
             text[#text + 1] = WRITTEN[part.kind](part)
             current = current or part.current
         end
-        list[i] = line.indent .. ":" .. table.concat(text)
+        list[i] = line.indent .. ":" .. table.concat(text) .. string.rep("|", #line.bars)
     end
     return table.concat(list, " / "), current
+end
+
+-- Whether each line of the room of the moves has a bar for each step it is indented, and only
+-- then: one, all of them, in the tree of two variations one after another.
+local function one_bar_each(plugin)
+    local lines = shown_lines(plugin)
+    for line in (lines .. " / "):gmatch("(.-) / ") do
+        local indent, bars = line:match("^(%d+):.-(|*)$")
+        if (tonumber(indent) > 0) ~= (#bars == 1) then
+            return false, lines
+        end
+    end
+    return true, lines
 end
 
 -- Whether the room of the moves shows the line of the current move, indented lines among them.
@@ -1735,14 +1761,22 @@ local function e01b(t, plugin)
         t:check("stepping back and on again shows the same lines", shown_lines(plugin) == t.lines,
             shown_lines(plugin))
         t:check("a tree that needs the window of lines shows the current move", tree_shown(plugin))
-        tap_buttons(t, plugin, "dark")
-        if layout:isDrawerOpen() then
-            tap_buttons(t, plugin, "close_drawer")
-        end
+        tap_closing_drawer(t, plugin, "dark")
     end)
     step(function()
         t:shot("tree_dark")
-        tap_buttons(t, plugin, "dark", "float")
+        tap_closing_drawer(t, plugin, "dark")
+        load_position(plugin)
+        play_variations(t, plugin, TWO_FORKS)
+    end)
+    step(function()
+        t:shot("two_forks")
+        local lines = shown_lines(plugin)
+        t:check("two variations one after another: the main line on the left, between them and"
+            .. " after them", lines:find("/ 0:3.Nf3 / ", 1, true)
+            and lines:find("/ 0:3…d5 4.exd5$") ~= nil, lines)
+        t:check("and each variation with its bar", one_bar_each(plugin))
+        tap_buttons(t, plugin, "float")
     end)
     step(function()
         t:shot("floating_end")
