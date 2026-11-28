@@ -383,6 +383,7 @@ local function h03(t, plugin)
         t:check("the board can be drawn with squares of the minimum size",
             small:squareSize() == small.px.min_square, small:squareSize())
         t:use(plugin, t.full_layout)
+        t:tapRect(layout:buttonRect("more"))
     end)
     step(function()
         t.repaints = {}
@@ -542,7 +543,7 @@ local function h04(t, plugin)
         mark()
         local starts = {
             { center(layout:squareRect(29, false)), "pan_release" },
-            { center(layout:buttonRect("close")), "swipe" },
+            { center(layout:buttonRect("flip")), "swipe" },
             { between_buttons(layout), "hold" },
         }
         for _, start in ipairs(starts) do
@@ -898,8 +899,8 @@ end
 local function line(t, plugin)
     local session = plugin.session
     local steps, step = new_steps(plugin)
-    local function moves()
-        return table.concat(session.game:serialize().moves, " ")
+    local function moves(line)
+        return table.concat(line.moves, " ")
     end
     local function can_go()
         local buttons = session:view().buttons
@@ -924,7 +925,11 @@ local function line(t, plugin)
         t:check("forward plays e4 again", session:view().last_move.san.text == "e4")
         tap_squares(t, plugin, "c7", "c5")
         t:shot("replaced")
-        t:check("a new move replaces the rest of the line", moves() == "e2e4 c7c5", moves())
+        -- E01: the move left is kept, as the main line, and the new one starts a variation.
+        local main, current = session.game:serialize(), session.game:line()
+        t:check("a new move starts a variation, and the line it leaves stays",
+            moves(current) == "e2e4 c7c5" and moves(main) == "e2e4 e7e5",
+            moves(current) .. " / " .. moves(main))
         tap_squares(t, plugin, "g1", "f3")
         t.repaints = {}
         local reader_calls = t:countAllCalls(plugin.ui, READER_DRAG_ZONES)
@@ -1340,14 +1345,10 @@ local function tap_drawer(t, plugin, id, open)
     t:repaintedOnce(id .. " repaints only the buttons and the moves", layout:rects().controls, "ui")
 end
 
--- The steps that take the screenshots of the grid with a share of its room, at each place of the
--- divider, closed and with the drawer open when some buttons are hidden.
-local function shots_with_share(t, plugin, step, name)
+-- The steps that take the screenshots of the split screen at each place of the divider, closed
+-- and with the drawer open when some buttons are hidden, named after name.
+local function shots_at_places(t, plugin, step, name)
     local layout = plugin.layout
-    step(function()
-        Split.GRID_SHARE = GRID_SHARES[name]
-        plugin.window:refresh(layout:rects().window)
-    end)
     for _, place in ipairs(divider_places(layout)) do
         step(function()
             divider_to(t, layout, place[2])
@@ -1365,6 +1366,15 @@ local function shots_with_share(t, plugin, step, name)
             end
         end)
     end
+end
+
+-- The same, with the grid taking a share of its room.
+local function shots_with_share(t, plugin, step, name)
+    step(function()
+        Split.GRID_SHARE = GRID_SHARES[name]
+        plugin.window:refresh(plugin.layout:rects().window)
+    end)
+    shots_at_places(t, plugin, step, name)
 end
 
 local function h19(t, plugin)
@@ -1439,11 +1449,125 @@ local function h19(t, plugin)
     return steps
 end
 
+-- E01: variations. A move off the line keeps it; at a fork its continuations show as chips, the
+-- one of the current line in bold, and a tap on one enters it; the fork button goes back to the
+-- last fork, and cut deletes the variation the position shown is in. The chips floating, five and
+-- more than fit; split, at each place of the divider and with the drawer open, a tap on one, and
+-- with the book second.
+
+-- Plays moves, each by the squares from and to, going back after each one to where it was played:
+-- so each one is another continuation of the position shown.
+local function branch(t, plugin, ...)
+    for _, move in ipairs({ ... }) do
+        tap_squares(t, plugin, move:sub(1, 2), move:sub(3, 4))
+        tap_buttons(t, plugin, "backward")
+    end
+end
+
+-- Taps the chip of a continuation, by its number.
+local function tap_chip(t, plugin, index)
+    t.repaints = {}
+    for _, chip in ipairs(plugin.layout:chips()) do
+        if chip.index == index then
+            t:tapRect(chip.rect)
+        end
+    end
+end
+
+-- The numbers of the chips shown, in one string.
+local function shown_chips(layout)
+    local list = {}
+    for _, chip in ipairs(layout:chips()) do
+        list[#list + 1] = chip.index
+    end
+    return table.concat(list, " ")
+end
+
+local function e01(t, plugin)
+    local layout, session = plugin.layout, plugin.session
+    local steps, step = new_steps(plugin)
+    local function last()
+        return session:view().last_move.san.text
+    end
+    local function fork_is(name, count, current)
+        local chips = session:chips()
+        t:check(name, chips and #chips.moves == count and chips.current == current
+            and #layout:chips() == count, shown_chips(layout))
+    end
+    step(function()
+        t:watchRepaints()
+        plugin:toggle()
+        load_position(plugin)
+        tap_squares(t, plugin, "e2", "e4", "e7", "e5")
+        branch(t, plugin, "g1f3", "f1c4", "d2d4")
+    end)
+    step(function()
+        t:shot("fork")
+        fork_is("the continuations of a fork show as chips, the last one played current", 3, 3)
+        t:check("the chips take the place of the moves", layout:rects().notation == nil)
+        tap_chip(t, plugin, 1)
+    end)
+    step(function()
+        t:shot("entered")
+        t:check("a tap on a chip enters its continuation", last() == "f3", last())
+        t:repaintedOnce("and repaints the window once", layout:rects().window, "ui")
+        tap_squares(t, plugin, "b8", "c6")
+        tap_buttons(t, plugin, "fork")
+    end)
+    step(function()
+        t:shot("back_to_fork")
+        t:check("the fork button goes back to the last fork", last() == "e5", last())
+        fork_is("where the continuation entered is the current one", 3, 1)
+        tap_chip(t, plugin, 2)
+        tap_buttons(t, plugin, "more", "cut")
+    end)
+    step(function()
+        t:shot("cut")
+        t:check("cut deletes the variation and goes back to its fork", last() == "e5", last())
+        fork_is("the fork keeps the other continuations", 2, 1)
+        tap_buttons(t, plugin, "back")
+        branch(t, plugin, "b1c3", "f2f4", "d1h5")
+    end)
+    step(function()
+        t:shot("five")
+        fork_is("five continuations, as many chips", 5, 5)
+        tap_buttons(t, plugin, "more", "split")
+    end)
+    shots_at_places(t, plugin, step, "split")
+    step(function()
+        divider_to(t, layout, divider_places(layout)[1][2])
+        tap_chip(t, plugin, 4)
+    end)
+    step(function()
+        t:shot("split_entered")
+        t:check("split, a tap on a chip enters its continuation", last() == "f4", last())
+        tap_buttons(t, plugin, "fork")
+        branch(t, plugin, "a2a3", "h2h3", "b2b3", "g2g3")
+    end)
+    step(function()
+        t:shot("split_nine")
+        t:check("split, the chips that fit show, the current one among them",
+            layout:chips()[1] and shown_chips(layout):find("9") ~= nil, shown_chips(layout))
+        tap_buttons(t, plugin, "swap")
+    end)
+    step(function()
+        t:shot("split_second")
+        tap_buttons(t, plugin, "swap", "float")
+    end)
+    step(function()
+        t:shot("many")
+        t:check("floating, the chips that fit show, the current one among them",
+            shown_chips(layout):find("9") ~= nil, shown_chips(layout))
+        plugin:toggle()
+    end)
+    return steps
+end
+
 -- The kit: the main row of buttons inside the window frame, at the narrowest width a button of the
 -- main row gets, at the width it has with room and as big buttons, with move held down and forward
 -- disabled. It paints straight on the screen, for a screenshot to judge the style by; it checks
 -- nothing.
-local KIT_ROW = { "peek", "move", "flip", "edit", "more", "backward", "forward", "close" }
+local KIT_ROW = { "peek", "move", "flip", "edit", "more", "fork", "backward", "forward" }
 local KIT_LOOKS = { move = { down = true }, forward = { dim = true } }
 local KIT_SIZES = { { w = 27, h = 39 }, { w = 39, h = 39 }, { w = 54, h = 54 } }
 -- The main row with buttons of a size in design pixels, its top left corner at x, y, framed as in
@@ -1753,7 +1877,7 @@ local function reflow(t, plugin)
 end
 
 local SCENARIOS = { h03 = h03, h04 = h04, h05 = h05, h07 = h07, h08 = h08, reset = reset,
-    edit = edit, line = line, h16 = h16, h17 = h17, h18 = h18, h19 = h19, e03 = e03,
+    edit = edit, line = line, h16 = h16, h17 = h17, h18 = h18, h19 = h19, e01 = e01, e03 = e03,
     readme = readme, kit = kit, dark = dark, idle = idle, prefs = prefs, pages = pages,
     reflow = reflow }
 
