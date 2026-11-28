@@ -41,4 +41,18 @@ function Parts.widthOf(part)
     return part.kind == "figurine" and 2 or 1
 end
 
+-- Widths in pixels close to those of the interface font for lines of moves line pixels high (see
+-- ui/notation.lua): a character a little over half as wide as the text is high, a figurine as
+-- wide as it is high, and a gap, a mark and a parenthesis as the gap of the theme.
+function Parts.pixelWidthOf(line, gap)
+    local text = math.floor(line * 0.6)
+    local char = math.ceil(text * 0.55)
+    return function(part)
+        if part.kind == "text" then
+            return Parts.widthOf(part) * char
+        end
+        return part.kind == "figurine" and text or gap
+    end
+end
+
 return Parts
