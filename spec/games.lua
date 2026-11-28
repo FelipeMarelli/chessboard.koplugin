@@ -32,6 +32,25 @@ function Games.back(game, count)
     return game
 end
 
+-- How many moves a tree of moves has (as game:tree() gives it), at every depth.
+function Games.size(moves)
+    local count = 0
+    for _, move in ipairs(moves) do
+        count = count + 1 + Games.size(move.continuations)
+    end
+    return count
+end
+
+-- The shape of a tree of moves: each move in coordinate notation with its continuations, without
+-- what tells where the game stands, to compare two trees.
+function Games.shape(moves)
+    local out = {}
+    for i, move in ipairs(moves) do
+        out[i] = { Rules.moveToUci(move.move), Games.shape(move.continuations) }
+    end
+    return out
+end
+
 -- The Chigorin Ruy Lopez up to 10...c5, in coordinate notation.
 Games.CHIGORIN = { "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7",
     "f1e1", "b7b5", "a4b3", "d7d6", "c2c3", "e8g8", "h2h3", "c6a5", "b3c2", "c7c5" }
