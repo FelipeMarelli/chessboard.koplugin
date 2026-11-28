@@ -3,6 +3,7 @@ local Helper = require("helper")
 local Layout = require("model/layout")
 local Rects = require("rects")
 local Rules = require("chess/rules")
+local THEME_SIZES = require("sizes")
 local eq, test = Helper.eq, Helper.test
 
 local sq = Rules.squareFromName
@@ -1011,3 +1012,80 @@ test("Edit, H16: the color and the six pieces take the place of the strip of mov
         eq(tap_button(layout, id), { zone = "button", button = id })
     end
 end)
+
+-- Kept rects -------------------------------------------------------------------------------------
+
+-- A layout with the sizes of ui/theme.lua, open, and the widths of the texts of its chips (none at
+-- first), to change.
+local function with_chips(size)
+    local layout = Layout.new{ screen_w = size[1], screen_h = size[2],
+        scale = Layout.scaleFor(size[1], size[2]), sizes = THEME_SIZES }
+    layout:setOpen(true)
+    local chips = { widths = {}, current = 0 }
+    layout:useChips(function() return chips.widths, chips.current end)
+    return layout, chips
+end
+
+-- Checks that each change, made in turn, gives the layout fresh rects, and that until the next
+-- one the same rects come back.
+local function assert_fresh_after(layout, changes)
+    for _, change in ipairs(changes) do
+        local before = layout:rects()
+        eq(layout:rects(), before, change[1] .. ": kept before")
+        change[2](layout)
+        assert(layout:rects() ~= before, change[1] .. ": the rects kept before came back")
+        eq(layout:rects(), layout:rects(), change[1] .. ": kept after")
+    end
+end
+
+test("the rects are worked out once and kept while nothing changes, a change undone or not",
+    function()
+        local layout = with_chips({ 632, 840 })
+        local rects = layout:rects()
+        eq(layout:rects(), rects)
+        layout:buttons(); layout:hit(rects.board.x, rects.board.y); layout:chips()
+        layout:moveTo(rects.window.x, rects.window.y)
+        layout:setDrawer(false)
+        eq(layout:rects(), rects)
+        layout:setSplit(true)
+        local split = layout:rects()
+        eq(layout:rects(), split)
+        eq(layout:splitRects(), layout:splitRects())
+    end)
+
+test("floating, the rects are fresh after each kind of change", function()
+    local layout, chips = with_chips({ 632, 840 })
+    assert_fresh_after(layout, {
+        { "move", function(l) l:moveTo(0, 0) end },
+        { "resize", function(l) l:resize(1) end },
+        { "row", function(l) l:showRow("edit") end },
+        { "chips", function(l) l:showRow("main"); chips.widths = { 30, 40 } end },
+        { "current chip", function() chips.current = 1 end },
+        { "screen", function(l) l:setScreen(840, 632) end },
+        { "split", function(l) l:setSplit(true) end },
+    })
+end)
+
+test("split, the rects are fresh after each kind of change", function()
+    local layout, chips = with_chips({ 632, 840 })
+    layout:setSplit(true)
+    assert_fresh_after(layout, {
+        { "swap", function(l) l:swapSplit() end },
+        { "divider", function(l) l:moveDivider(40) end },
+        { "drawer", function(l) l:setDrawer(true) end },
+        { "row", function(l) l:showRow("edit") end },
+        { "chips", function(l) l:showRow("main"); chips.widths = { 30, 40 } end },
+        { "screen", function(l) l:setScreen(840, 632) end },
+        { "float", function(l) l:setSplit(false) end },
+    })
+end)
+
+test("split, the rects with the strips of coordinates leave those of the split as they were",
+    function()
+        local layout = with_chips({ 632, 840 })
+        layout:setSplit(true)
+        local split = layout:splitRects()
+        local rects = layout:rects()
+        assert(rects ~= split and rects.files and not split.files, "the split rects changed")
+        eq(rects.board, split.board)
+    end)

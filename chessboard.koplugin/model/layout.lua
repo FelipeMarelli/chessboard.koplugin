@@ -328,13 +328,64 @@ local function chip_needs(self)
     return needs, current
 end
 
+-- Kept rects ------------------------------------------------------------------------------------
+--
+-- The rects of the window are worked out once and kept, the same tables, until the state they
+-- depend on changes: those who ask for them must not change them.
+
+-- The state of the layout the rects depend on, besides the chips of the position shown.
+local SHAPE = { "screen_w", "screen_h", "split", "text_first", "text_share", "row", "drawer",
+    "square", "x", "y" }
+
+local function same_list(a, b)
+    if #a ~= #b then
+        return false
+    end
+    for i, value in ipairs(a) do
+        if b[i] ~= value then
+            return false
+        end
+    end
+    return true
+end
+
+-- Whether what was kept was kept for the state the layout is in, with those chips.
+local function still_holds(self, keep, needs, current)
+    for _, field in ipairs(SHAPE) do
+        if keep.state[field] ~= self[field] then
+            return false
+        end
+    end
+    return keep.current == current and same_list(keep.needs, needs)
+end
+
+-- What is kept for the state the layout is in: what was kept before while it still holds, else a
+-- new keep with nothing in it yet but that state and the chips. The one place where the kept rects
+-- are forgotten.
+local function kept(self)
+    local needs, current = chip_needs(self)
+    local keep = self.keep
+    if not (keep and still_holds(self, keep, needs, current)) then
+        keep = { state = {}, needs = needs, current = current }
+        for _, field in ipairs(SHAPE) do
+            keep.state[field] = self[field]
+        end
+        self.keep = keep
+    end
+    return keep
+end
+
+-- What Split.rects gives for the state the layout is in (see Split.rects), kept.
 function Layout:splitRects()
-    local navigation = SPLIT_NAVIGATION[self.row]
-    local chips, current = chip_needs(self)
-    return Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h, px = self.px,
-        text_first = self.text_first, text = self:textLength(), count = #SPLIT_ROWS[self.row],
-        navigation = navigation and #navigation, drawer = self.drawer, chips = chips,
-        current = current }
+    local keep = kept(self)
+    if not keep.split then
+        local navigation = SPLIT_NAVIGATION[self.row]
+        keep.split = { Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h,
+            px = self.px, text_first = self.text_first, text = self:textLength(),
+            count = #SPLIT_ROWS[self.row], navigation = navigation and #navigation,
+            drawer = self.drawer, chips = keep.needs, current = keep.current } }
+    end
+    return unpack(keep.split, 1, 5)
 end
 
 -- The board takes the biggest square that fits its part of the screen.
@@ -519,17 +570,20 @@ local function add_gutters(rects, frame, g)
     rects.status = { x = left, y = top + g + side, w = g, h = g }
 end
 
--- The rects of the window: window, board, buttons (the row or the grid of buttons), inner (inside
--- the border, where a point is taken to the nearest part), and notation, chips (the block of the
--- chips of a fork), board_frame and the strips of coordinates when there are. While split, also
--- reader (the book's part of the screen) and divider. Floating, the chips take the place of the
--- strip of moves, unless the row shown has upper buttons to put there.
-function Layout:rects()
-    if self.split then
-        local rects, _, frame = self:splitRects()
-        add_gutters(rects, frame, self.px.gutter)
-        return rects
+-- The rects of the window while split: those of Split.rects, in a table of their own so that
+-- those kept by splitRects stay as they are, and the strips of coordinates.
+local function split_rects(self)
+    local split, _, frame = self:splitRects()
+    local rects = {}
+    for name, rect in pairs(split) do
+        rects[name] = rect
     end
+    add_gutters(rects, frame, self.px.gutter)
+    return rects
+end
+
+-- The rects of the floating window.
+local function floating_rects(self, needs)
     local p = self.px
     local w, h = self:windowSize()
     local side = FILES * self.square
@@ -544,11 +598,25 @@ function Layout:rects()
     }
     if n > 0 and not self:isOneRow() then
         local strip = { x = left, y = top + framed, w = framed, h = n }
-        local forked = #chip_needs(self) > 0 and not ROWS[self.row].upper
+        local forked = #needs > 0 and not ROWS[self.row].upper
         rects[forked and "chips" or "notation"] = strip
     end
     add_gutters(rects, { x = left, y = top, w = framed, h = framed }, g)
     return rects
+end
+
+-- The rects of the window: window, board, buttons (the row or the grid of buttons), inner (inside
+-- the border, where a point is taken to the nearest part), and notation, chips (the block of the
+-- chips of a fork), board_frame and the strips of coordinates when there are. While split, also
+-- reader (the book's part of the screen) and divider. Floating, the chips take the place of the
+-- strip of moves, unless the row shown has upper buttons to put there. Kept: the same table comes
+-- back until the layout changes, and must not be changed.
+function Layout:rects()
+    local keep = kept(self)
+    if not keep.rects then
+        keep.rects = self.split and split_rects(self) or floating_rects(self, keep.needs)
+    end
+    return keep.rects
 end
 
 -- The room of the moves, when the window has one (rects().notation): rect, line (how high a line
@@ -679,8 +747,8 @@ function Layout:chips()
     if not block then
         return {}
     end
-    local needs, current = chip_needs(self)
-    return Chips.place(Chips.fit(needs, block.w, 1, current), block)
+    local keep = kept(self)
+    return Chips.place(Chips.fit(keep.needs, block.w, 1, keep.current), block)
 end
 
 -- The column and row on screen (0 to 7, from the top left) of a square.

@@ -36,6 +36,12 @@ function Window:fitReader(forced)
     self.area:fit(self.layout:readerRect(), forced)
 end
 
+-- A copy of a rect as a KOReader Geom: Geom:new would turn the rect itself into one, and the
+-- layout keeps its rects (see Layout:rects).
+local function geom(rect)
+    return Geom:new{ x = rect.x, y = rect.y, w = rect.w, h = rect.h }
+end
+
 -- Asks for one repaint of a region of the screen; the page under it is painted again first. What
 -- the room of the moves shows is settled first, as painting changes nothing.
 --
@@ -44,7 +50,7 @@ end
 -- uses "flashui": the region flashes once and the ghost goes. Uncovering text is clean without it.
 function Window:refresh(rect, covers_text)
     Strip.settle(self.layout:movesRoom(), self.session)
-    UIManager:setDirty(self.view.dialog, covers_text and "flashui" or "ui", Geom:new(rect))
+    UIManager:setDirty(self.view.dialog, covers_text and "flashui" or "ui", geom(rect))
 end
 
 -- KOReader's double tap holds every tap back for a while, and makes one gesture of two quick taps
@@ -444,7 +450,7 @@ end
 -- along it; gray while held. The thin frame of the window is left as the line next to the book.
 local function paint_divider(bb, rects, held)
     local style = Theme.DIVIDER
-    local rect = Geom:new(rects.divider):intersect(Geom:new(inside_frame(rects)))
+    local rect = geom(rects.divider):intersect(geom(inside_frame(rects)))
     Kit.fill(bb, rect, held and style.held or Theme.GRAY.row)
     local long, thick = Theme.px(style.grip_length), Theme.px(style.grip_width)
     local w, h = long, thick
@@ -460,7 +466,7 @@ end
 -- repaint would make the mark wait for the page. The part lies on the window, so nothing of the
 -- page is in it.
 local function show_now(rect)
-    UIManager:setDirty(nil, "fast", Geom:new(rect))
+    UIManager:setDirty(nil, "fast", geom(rect))
     UIManager:forceRePaint()
 end
 

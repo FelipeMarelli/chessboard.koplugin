@@ -205,6 +205,7 @@ layout.new{ screen_w, screen_h, scale, sizes }
 layout.scaleFor(screen_w, screen_h)   layout.px(size, scale)
 layout:setScreen(screen_w, screen_h)          -- rotation; keeps the window inside
 layout:rects()      -- -> { window, board, buttons, strip, notation?, chips?, status? }
+                    --    kept: the same table until the layout changes; never changed by callers
 layout:squareRect(sq, flipped)
 layout:hit(x, y, flipped)  -- -> nil (outside) | { zone = "board" | "button" | "notation" | "strip"
                            --                    | "chip", square, button = id, opens = row name,
