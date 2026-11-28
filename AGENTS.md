@@ -104,6 +104,8 @@ PURE LUA (no KOReader; all with tests in spec/)
   model/session.lua   interaction with the board: selection, targets,
                       pending promotion, marks to show, active buttons
   model/notation.lua  the moves written as in a book
+  model/tree.lua      the tree of moves as indented lines, and the current
+                      line with its marks
   model/chips.lua     the chips of a fork: which show, in rows, and where
   model/preferences.lua  the choices kept across books, to a plain table and back
   model/editor.lua    editing session: tool, place, erase, turn,
@@ -183,13 +185,14 @@ game:enter(index)             -- -> boolean   (plays that continuation; it becom
 game:canBackToFork()  game:backToFork()             -- the closest fork before the cursor
 game:canDeleteVariation()  game:deleteVariation()   -- the variation the cursor is in, to its fork
 game:line()                   -- -> the current line as serialize gives a game of one line
+game:tree()                   -- -> { <as lastMove> + on_line, current, continuations = { ... } }, ...
 game:startFen()
 game:serialize()              -- -> { start = fen, moves = { "e2e4", ... }, cursor = 2,
                               --      variations?, walked?, ply? }
 game.deserialize(table)       -- -> game | nil, err
 ```
 
-The starting position must pass `rules.validate`. The game is a tree of moves (E01): the first continuation of a position is the main one, the others in the order they were played, with no limit of depth. The current line runs from the start through the cursor and on along the continuation last walked from each position, the main one where none was; `forward` and `toEnd` follow it and never stop at a fork. `moves` is always the main line, and a game with no variations is saved exactly as before them; `cursor` is the number of moves along the main line to the position shown, or to where its line leaves the main one. Only when there are variations: `variations`, a list of `{ at, moves, variations, walked }` (`at`: the number, from 1, of the move of the line it leaves that it is played instead of; its own `variations` and `walked` count along its `moves`), `walked`, a list of `{ at, continuation }` (for move `at` of the line, the number of the continuation last walked, when not the main one), and `ply`, the depth of the position shown along the current line.
+The starting position must pass `rules.validate`. The game is a tree of moves (E01): the first continuation of a position is the main one, the others in the order they were played, with no limit of depth. The current line runs from the start through the cursor and on along the continuation last walked from each position, the main one where none was; `forward` and `toEnd` follow it and never stop at a fork. `moves` is always the main line, and a game with no variations is saved exactly as before them; `cursor` is the number of moves along the main line to the position shown, or to where its line leaves the main one. Only when there are variations: `variations`, a list of `{ at, moves, variations, walked }` (`at`: the number, from 1, of the move of the line it leaves that it is played instead of; its own `variations` and `walked` count along its `moves`), `walked`, a list of `{ at, continuation }` (for move `at` of the line, the number of the continuation last walked, when not the main one), and `ply`, the depth of the position shown along the current line. `tree` gives the continuations of the start, each with its own `continuations` in the same order, `on_line` on those of the current line and `current` on the move that led to the position shown.
 
 **`model/layout.lua`**
 
@@ -215,6 +218,8 @@ layout:dirtyRect(previous_rects)
 layout:serialize()         layout.deserialize(table, screen)
 layout:preferences()       layout:usePreferences(table)   -- the choices kept across books
 layout:setDrawer(open)     layout:isDrawerOpen()          -- split, the buttons behind the dots
+layout:movesRoom()         -- -> nil | { rect = <rects().notation>, line = height of a line,
+                           --          rows = whole lines in it, tree = whether split }
 ```
 
 - `sizes` carries design pixels defined in `ui/theme.lua`, and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip), `spacing` (gap between the board and a row that takes the place of the strip), `chip` (height of a row of chips, split) and `chip_pad` (least room on each side of a chip's text).
@@ -238,6 +243,8 @@ session:reset()
 session:startEdit()  session:finishEdit()  session:isEditing()
 session:clearBoard()  session:toggleColor()  session:choosePiece(letter)  session:chooseEraser()
 session:flip()             session:flipped()
+session:notationLines(width_of, room)   -- room = { width, rows, indent, tree }
+   -- -> { { indent = pixels, parts = <notation.parts> }, ... }   (none while editing)
 session:view()
    -- { squares = { [29] = { piece = "P", light = false, marks = { selected, target, capture, check } } },
    --   flipped, turn = "w", status = "ongoing", last_move = <game:lastMove()>,
@@ -248,6 +255,8 @@ session:view()
 ```
 
 `navigate` clears the selection and any pending promotion. The chips of a fork show when it is reached going on (forward, a move, a chip, the fork button, a cut), not going back (backward, held or not), so that stepping back does not look like a call to choose; they stay as they are until the position changes. On a fork with its chips hidden, `navigate("fork")` shows them without moving; otherwise it goes to the fork behind. Whether they show is not saved: a session given a game on a fork shows none. While a promotion is pending, the choices are queen, knight, rook and bishop, in the file of the promotion square toward the center; a tap elsewhere (or outside the board) cancels it, and meanwhile the window does not move. The editor edits the starting position: it starts from the visible position; its color button sets both the piece color and the side to move; `clearBoard` sets the starting position and, if already there, empties the board; `finishEdit` starts a new game only if the position changed and is valid, otherwise the game and its line stay. While editing, the notation carries no moves.
+
+`view().notation` is the current line around the position shown, up to 40 moves each side, with the marks of `tree.currentLine`. `notationLines` gives the lines the room of the moves shows, `room.rows` of them at most, `room.width` wide: with `room.tree` and variations, the tree of moves (`tree.lines`) in the window of lines that holds the current one (`tree.window`), which stays while the current line is in it (the first line shown is interaction state, not saved); else the current line as `notation.lines` fits it, exactly as before variations. They are worked out once for the position shown and the room, like the chips.
 
 **`model/editor.lua`**
 
@@ -265,13 +274,28 @@ editor:result()            -- -> position | nil, reason
 **`model/notation.lua`**
 
 ```lua
-notation.parts(moves, numbered)   -- -> { { kind = "text", text = "30." } | { kind = "figurine", piece = "B" } | { kind = "gap" }, ... }
+notation.parts(moves, numbered, current)   -- -> { { kind = "text", text = "30." } | { kind = "figurine", piece = "B" }
+                                  --      | { kind = "gap" } | { kind = "mark" } | { kind = "open" }, ... }
+notation.wrap(parts, width_of, room)   -- -> lines of parts, cut between moves
+notation.lines(moves, numbered, width_of, room, rows, current)   -- the lines that fit, around current
 notation.fit(moves, numbered, width_of, room, current)   -- parts that fit; those of move current carry current = true
 notation.chips(moves, numbered, current)   -- -> the parts of each chip of a fork, those of current with current = true
 notation.width(parts, width_of)            -- -> how wide some parts are, side by side
 ```
 
-A chip writes its move as the first one the strip shows. White's moves carry a number and a period; Black's only if first shown, with an ellipsis; without `numbered` (game from an edited position), no numbers. `width_of(part)` is supplied by `ui/`. The strip shows the whole line with the current move in bold; it ends with the end of the line while the current move fits.
+A chip writes its move as the first one the strip shows. White's moves carry a number and a period; Black's only if first shown, with an ellipsis; without `numbered` (game from an edited position), no numbers. `width_of(part)` is supplied by `ui/`. The strip shows the whole line with the current move in bold; it ends with the end of the line while the current move fits. A move can carry `off_line` (its parts too, drawn lighter), `marked` (a `mark` part after it: it has alternatives) and `opens` (an `open` part before it, the parenthesis of the variation shown, and its number even when Black's); a number, parenthesis or mark never ends a line apart from its move.
+
+**`model/tree.lua`**
+
+```lua
+tree.hasVariations(moves)                    -- moves as game:tree() gives them
+tree.lines(moves, numbered, width_of, room, step)   -- -> { { indent, parts }, ... }, line of the current move
+tree.indent(step, deepest, room, widest)     -- -> { step, depth }   (the step and the deepest depth indented)
+tree.window(count, current, rows, first)     -- -> the first line shown
+tree.currentLine(moves)                      -- -> the current line for model/notation.lua, index of the current move
+```
+
+`lines` writes the tree as a book does: a line goes on along the main continuation; at a fork, the main move ends the line and each other continuation follows on lines of its own one step in, before the main line goes on. Each line is wrapped to the room left after its indent; only the first move of a line takes Black's number. The step shrinks to half for a narrow room, and then the depth indented is capped, so that no line is wider than the room. `window` keeps the first line given while the current one is among the rows with at least one line before it, else moves it the least; no rows are left empty at the end. `currentLine` marks the moves whose position has more than one continuation, and opens the last move before or at the current one that is not its position's main continuation (none on the main line).
 
 **`model/chips.lua`**
 
@@ -298,7 +322,7 @@ state.new()   state.serialize(state)   state.deserialize(table)   -- -> state, w
 chessboard.koplugin/
   _meta.lua  main.lua  i18n.lua  prefsfile.lua  selftest.lua
   chess/     rules.lua  game.lua  LICENSE-GPL-3.0
-  model/     session.lua  editor.lua  notation.lua  chips.lua  layout.lua  preferences.lua
+  model/     session.lua  editor.lua  notation.lua  tree.lua  chips.lua  layout.lua  preferences.lua
   ui/        window.lua  board.lua  notation.lua  theme.lua
   assets/    pieces/merida/*.svg   icons/*.svg
   l10n/      es.lua
