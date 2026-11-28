@@ -60,7 +60,19 @@ function Notation.parts(moves, numbered, current)
     return list
 end
 
-local function width(parts, width_of)
+-- The parts of each chip of a fork (see session:chips): one list of parts per continuation, each
+-- written as the first move the strip shows, with its number when numbered; those of the chip of
+-- current, the continuation of the current line, carry current = true.
+function Notation.chips(moves, numbered, current)
+    local list = {}
+    for i, move in ipairs(moves) do
+        list[i] = Notation.parts({ move }, numbered, i == current and 1 or nil)
+    end
+    return list
+end
+
+-- How wide some parts are, side by side, as wide as width_of says each one is.
+function Notation.width(parts, width_of)
     local total = 0
     for _, part in ipairs(parts) do
         total = total + width_of(part)
@@ -93,7 +105,7 @@ local function wrap(parts, width_of, room)
     local groups, gaps = by_move(parts)
     local lines, used = {}, 0
     for i, group in ipairs(groups) do
-        local w, line = width(group, width_of), lines[#lines]
+        local w, line = Notation.width(group, width_of), lines[#lines]
         local gap = gaps[i]
         if line and used + width_of(gap) + w <= room then
             line[#line + 1] = gap

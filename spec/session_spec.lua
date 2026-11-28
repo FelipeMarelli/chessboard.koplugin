@@ -48,7 +48,7 @@ end)
 
 test("C2: close, flip and reset can always be used; at the start there is nowhere to go", function()
     eq(Session.new(assert(Game.new())):view().buttons, { close = true, flip = true, reset = true,
-        backward = false, forward = false })
+        backward = false, forward = false, fork = false, cut = false })
 end)
 
 -- H07
@@ -657,3 +657,126 @@ test("the window is drawn light until dark is chosen, and the choice stays while
         session:toggleDark()
         eq(session:view().dark, false)
     end)
+
+-- Variations (E01)
+
+-- 1. e4 e5 2. Nf3, and 2. Bc4 tapped after it from 1... e5: the position shown is after 2. Bc4.
+local function forked()
+    local session = session_at()
+    tap(session, "e2", "e4", "e7", "e5", "g1", "f3")
+    session:navigate("back")
+    tap(session, "f1", "c4")
+    return session
+end
+
+-- The notation of the chips the view gives, as plain text, and the number of the bold one.
+local function chips_of(session)
+    local chips = session:view().chips
+    if not chips then
+        return nil
+    end
+    local list = {}
+    for _, m in ipairs(chips.moves) do
+        list[#list + 1] = (m.san.piece or "") .. m.san.text
+    end
+    return table.concat(list, " "), chips.current
+end
+
+test("E01 C1, C3: a move other than the next one is the current line, the strip shows it",
+    function()
+        local session = forked()
+        eq(strip_of(session), "e4 e5 Bc4")
+        session:navigate("start")
+        eq(strip_of(session), "e4 e5 Bc4")
+    end)
+
+test("E01 C4: a fork shows its continuations by themselves, the main one first and the current"
+    .. " one marked", function()
+        local session = forked()
+        eq(chips_of(session), nil)
+        session:navigate("back")
+        eq({ chips_of(session) }, { "Nf3 Bc4", 2 })
+        eq(session:view().chips.numbered, true)
+        eq(session:view().chips.moves[1].number, 2)
+    end)
+
+test("E01 C4: a tap on a chip enters that continuation and drops the selection", function()
+    local session = forked()
+    session:navigate("back")
+    tap(session, "d2")
+    eq(session:chooseContinuation(1), true)
+    eq(strip_of(session), "e4 e5 Nf3")
+    eq(session:view().notation.current, 3)
+    eq(marked(session, "selected"), {})
+    eq(session:chooseContinuation(5), false)
+end)
+
+test("E01 C4: a tap on a chip while a promotion waits only cancels it", function()
+    local session = session_at(PROMOTION)
+    tap(session, "h1", "h2")
+    session:navigate("back")
+    tap(session, "h1", "g1")
+    session:navigate("back")
+    tap(session, "a7", "a8")
+    eq(session:isPromoting(), true)
+    eq(session:chooseContinuation(1), true)
+    eq(session:isPromoting(), false)
+    eq(session:view().last_move, nil)
+end)
+
+test("E01 C4: the forward arrow goes on along the current line", function()
+    local session = forked()
+    session:navigate("back")
+    eq(session:navigate("forward"), true)
+    eq(session:view().last_move.san.text, "c4")
+    eq(chips_of(session), nil)
+end)
+
+test("E01 C4: no chips while editing", function()
+    local session = forked()
+    session:navigate("back")
+    session:startEdit()
+    eq(session:view().chips, nil)
+    eq(session:chips(), nil)
+end)
+
+test("E01 C6: the fork button goes back to the last fork, and is disabled with none behind",
+    function()
+        local session = forked()
+        tap(session, "g8", "f6")
+        eq(session:view().buttons.fork, true)
+        eq(session:navigate("fork"), true)
+        eq(session:view().last_move.san.text, "e5")
+        eq(session:view().buttons.fork, false)
+        eq(session:navigate("fork"), false)
+    end)
+
+test("E01 C7: starting over drops every variation", function()
+    local session = forked()
+    session:reset()
+    tap(session, "e2", "e4")
+    session:navigate("back")
+    eq(chips_of(session), nil)
+end)
+
+test("E01 C7: an edited position that starts a new game drops every variation", function()
+    local session = forked()
+    session:startEdit()
+    session:chooseTool("erase")
+    tap(session, "a2")
+    session:finishEdit()
+    eq(session.game:serialize().variations, nil)
+    eq(session:view().buttons.fork, false)
+end)
+
+test("E01 C12: the cut button deletes the variation shown, disabled on the main line", function()
+    local session = forked()
+    tap(session, "g8")
+    eq(session:view().buttons.cut, true)
+    eq(session:deleteVariation(), true)
+    eq(marked(session, "selected"), {})
+    eq(strip_of(session), "e4 e5 Nf3")
+    eq(session:view().notation.current, 2)
+    eq(session:view().buttons.cut, false)
+    eq(session:deleteVariation(), false)
+end)

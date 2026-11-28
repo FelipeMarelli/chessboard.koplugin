@@ -143,3 +143,21 @@ test("one line of lines is what fit gives", function()
     end
     eq(Notation.lines({}, true, width_of, 10, 3), {})
 end)
+
+test("E01 C4: each chip of a fork written as the first move shown, the current one marked",
+    function()
+        local game = Games.of(nil, "e2e4", "e7e5", "g1f3", "b8c6")
+        game:back()
+        Games.play(game, "g8f6")
+        game:back()
+        local chips = Notation.chips(game:continuations(), true, 2)
+        eq({ show(chips[1]), show(chips[2]) }, { "2…[N]c6", "2…[N]f6" })
+        eq(chips[1][1].current, nil)
+        eq({ chips[2][1].current, chips[2][2].current, chips[2][3].current }, { true, true, true })
+        eq(show(Notation.chips(game:continuations(), false, 1)[1]), "[N]c6")
+    end)
+
+test("E01: the width of some parts is that of each one, side by side", function()
+    eq(Notation.width(Notation.parts(moves_of(nil, "g1f3"), true), width_of), 6)
+    eq(Notation.width({}, width_of), 0)
+end)

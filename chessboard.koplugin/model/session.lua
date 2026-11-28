@@ -295,15 +295,61 @@ function Session:lichessUrl(max)
     return Export.lichessUrl(self.game, max)
 end
 
--- The game's step for each way to go along the line.
-local STEPS = { back = "back", forward = "forward", start = "toStart", ["end"] = "toEnd" }
+-- Whether the moves of a game are written with their numbers: only when it started from the usual
+-- position, as the book's would not match otherwise.
+local function is_numbered(game)
+    return game:startFen() == Rules.START_FEN
+end
 
--- Goes along the line: "back", "forward", "start" or "end". It drops the selection and a
--- pending promotion. Returns whether the position changed; at the end it goes towards, nothing
--- changes.
+-- The game's step for each way to go along the line.
+local STEPS = { back = "back", forward = "forward", start = "toStart", ["end"] = "toEnd",
+    fork = "backToFork" }
+
+-- Goes along the line: "back", "forward" (along the current line, past forks), "start", "end"
+-- (of the current line) or "fork" (back to the last position with more than one continuation;
+-- see game:backToFork). It drops the selection and a pending promotion. Returns whether the
+-- position changed; at the end it goes towards, nothing changes.
 function Session:navigate(direction)
     local step = assert(STEPS[direction], "no such direction")
     if not self.game[step](self.game) then
+        return false
+    end
+    forget_choice(self)
+    return true
+end
+
+-- The chips of the position shown when it is a fork: { moves, current, numbered }, the
+-- continuations as game:continuations gives them, the number of the one of the current line and
+-- whether to write move numbers. Nil off a fork and while editing.
+function Session:chips()
+    if self.editor then
+        return nil
+    end
+    local moves, current = self.game:continuations()
+    if #moves < 2 then
+        return nil
+    end
+    return { moves = moves, current = current, numbered = is_numbered(self.game) }
+end
+
+-- A tap on a chip, by its number among the continuations: it enters that one, which becomes the
+-- current line, and drops the selection. While a promotion waits for its piece it only cancels it,
+-- as a tap on a button does. Returns whether anything changed.
+function Session:chooseContinuation(index)
+    if self.pending then
+        return self:cancelPromotion()
+    end
+    if not self.game:enter(index) then
+        return false
+    end
+    forget_choice(self)
+    return true
+end
+
+-- Deletes the variation the position shown is in (see game:deleteVariation), and drops the
+-- selection. Returns whether there was one.
+function Session:deleteVariation()
+    if not self.game:deleteVariation() then
         return false
     end
     forget_choice(self)
@@ -365,7 +411,7 @@ local function notation_of(game)
     for _, move in ipairs(game:nextMoves(NOTATION_MOVES)) do
         moves[#moves + 1] = move
     end
-    return { moves = moves, current = current, numbered = game:startFen() == Rules.START_FEN }
+    return { moves = moves, current = current, numbered = is_numbered(game) }
 end
 
 -- While editing: the pieces put so far, the chosen color as the side to move, no marks and no
@@ -389,8 +435,9 @@ local function edit_view(self)
 end
 
 -- What there is to draw: each square with its piece, its marks and whether it is a light one,
--- whose turn it is, how the game stands, its last move and the ones before it, and which buttons
--- can be used. While editing, see edit_view: tool_pieces has the piece each piece button of the
+-- whose turn it is, how the game stands, its last move and the ones before it, the chips of a fork
+-- (see chips), and which buttons can be used: "fork" goes back to the last fork, "cut" deletes the
+-- variation the position shown is in. While editing, see edit_view: tool_pieces has the piece each piece button of the
 -- editor puts, and unchosen the tool buttons to draw lighter.
 function Session:view()
     if self.editor then
@@ -410,8 +457,10 @@ function Session:view()
         promotion = promotion_view(self.pending, position),
         flipped = self.is_flipped,
         dark = self.is_dark,
+        chips = self:chips(),
         buttons = { close = true, flip = true, reset = true,
-            backward = self.game:canBack(), forward = self.game:canForward() },
+            backward = self.game:canBack(), forward = self.game:canForward(),
+            fork = self.game:canBackToFork(), cut = self.game:canDeleteVariation() },
         tool_pieces = {},
         unchosen = {},
     }
