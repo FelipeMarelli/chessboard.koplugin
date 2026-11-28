@@ -15,6 +15,7 @@ local Layout = require("model/layout")
 local Preferences = require("model/preferences")
 local Rect = require("model/rect")
 local Rules = require("chess/rules")
+local Split = require("model/split")
 local Theme = require("ui/theme")
 local UIManager = require("ui/uimanager")
 local dump = require("dump")
@@ -596,11 +597,16 @@ local RUY_LOPEZ = { "e2", "e4", "e7", "e5", "g1", "f3", "b8", "c6", "f1", "b5", 
     "a4", "g8", "f6", "e1", "g1", "f8", "e7", "f1", "e1", "b7", "b5", "a4", "b3", "e8", "g8", "c2",
     "c3", "d7", "d5" }
 
--- Taps buttons of the row shown, by id, one after another, forgetting the repaints so far.
+-- Taps buttons of the row shown, by id, one after another, forgetting the repaints so far. One in
+-- the closed drawer of the split screen is tapped after the three dots that open it.
 local function tap_buttons(t, plugin, ...)
     t.repaints = {}
+    local layout = plugin.layout
     for _, id in ipairs({ ... }) do
-        t:tapRect(plugin.layout:buttonRect(id))
+        if not layout:button(id) and layout:button("open_drawer") then
+            t:tapRect(layout:buttonRect("open_drawer"))
+        end
+        t:tapRect(layout:buttonRect(id))
     end
 end
 
@@ -1101,7 +1107,7 @@ local function readme(t, plugin)
     end)
     step(function()
         t:shot("split")
-        tap_buttons(t, plugin, "dark")
+        tap_buttons(t, plugin, "dark", "close_drawer")
     end)
     step(function()
         t:shot("dark")
@@ -1179,6 +1185,15 @@ local function turn_page(t, plugin)
     t:tap(reader.x + reader.w * 0.9, reader.y + reader.h / 2)
 end
 
+-- Drags the divider of the split screen by travel pixels along the split, slowly, and lifts the
+-- finger there.
+local function drag_divider(t, layout, travel)
+    local from = center(layout:rects().divider)
+    local to = layout:splitAxis() == "y" and offset(from, 0, travel) or offset(from, travel, 0)
+    t:press(from, to, false)
+    t:lift(from, to, "pan_release")
+end
+
 -- Shows the status bar with the page progress, or the mode it had back (mode), without saving the
 -- setting, and lays the book out again for it.
 local function show_footer(ui, mode)
@@ -1224,10 +1239,7 @@ local function h18(t, plugin)
     step(function()
         t:shot("divider_held")
         t:check("the divider is held while the finger is on it", layout:isDividing())
-        local from = t.divider_from
-        local to = layout:splitAxis() == "y" and offset(from, 0, -100) or offset(from, 100, 0)
-        t:press(from, to, false)
-        t:lift(from, to, "pan_release")
+        drag_divider(t, layout, layout:splitAxis() == "y" and -100 or 100)
     end)
     step(function()
         t:shot("divider")
@@ -1281,6 +1293,148 @@ local function h18(t, plugin)
         t:check("and turned back, to its first part", view_fits(ui, layout:readerRect()))
         tap_buttons(t, plugin, "float")
         show_footer(ui, footer_mode)
+    end)
+    return steps
+end
+
+-- H19: split, the main row's buttons by priority. The dots open the drawer and back closes it,
+-- repainting only the room beside the board; a button of the drawer works; moving the divider and
+-- closing the window close it. Then the grid, closed and with the drawer open, at the default split
+-- and with the board at its biggest and its smallest, with the grid taking at most a third of its
+-- room and then a half, for Felipe to choose (the one not chosen goes, and with it GRID_SHARES);
+-- and with the book second.
+local GRID_SHARES = { third = 1 / 3, half = 1 / 2 }
+
+-- The ids of the buttons shown, in one string.
+local function shown_ids(layout)
+    local ids = {}
+    for _, button in ipairs(layout:buttons()) do
+        ids[#ids + 1] = button.id
+    end
+    return table.concat(ids, " ")
+end
+
+-- Drags the divider to give the book a room along the split, within its limits.
+local function divider_to(t, layout, text)
+    local w, h = layout.screen_w, layout.screen_h
+    local travel = Split.fitText(w, h, layout.px, text) - layout:textLength()
+    if travel ~= 0 then
+        drag_divider(t, layout, layout:isTextFirst() and travel or -travel)
+    end
+end
+
+-- Where the divider is for each place of the comparison: the room of the book along the split.
+local function divider_places(layout)
+    local w, h = layout.screen_w, layout.screen_h
+    local least, most = Split.textLimits(w, h, layout.px)
+    return { { "default", Split.textLength(w, h, layout.px, Split.TEXT_SHARE) },
+        { "biggest", least }, { "smallest", most } }
+end
+
+-- Taps a button that opens or closes the drawer, and checks that it did, repainting only the room
+-- beside the board, once.
+local function tap_drawer(t, plugin, id, open)
+    local layout = plugin.layout
+    tap_buttons(t, plugin, id)
+    t:check(id .. (open and " opens" or " closes") .. " the drawer", layout:isDrawerOpen() == open)
+    t:repaintedOnce(id .. " repaints only the buttons and the moves", layout:rects().controls, "ui")
+end
+
+-- The steps that take the screenshots of the grid with a share of its room, at each place of the
+-- divider, closed and with the drawer open when some buttons are hidden.
+local function shots_with_share(t, plugin, step, name)
+    local layout = plugin.layout
+    step(function()
+        Split.GRID_SHARE = GRID_SHARES[name]
+        plugin.window:refresh(layout:rects().window)
+    end)
+    for _, place in ipairs(divider_places(layout)) do
+        step(function()
+            divider_to(t, layout, place[2])
+        end)
+        step(function()
+            t:shot(name .. "_" .. place[1])
+            if layout:button("open_drawer") then
+                tap_buttons(t, plugin, "open_drawer")
+            end
+        end)
+        step(function()
+            if layout:isDrawerOpen() then
+                t:shot(name .. "_" .. place[1] .. "_drawer")
+                tap_buttons(t, plugin, "close_drawer")
+            end
+        end)
+    end
+end
+
+local function h19(t, plugin)
+    local layout, session = plugin.layout, plugin.session
+    local steps, step = new_steps(plugin)
+    local share = Split.GRID_SHARE
+    step(function()
+        t:watchRepaints()
+        plugin:toggle()
+        tap_buttons(t, plugin, "more", "split")
+    end)
+    step(function()
+        tap_squares(t, plugin, unpack(RUY_LOPEZ))
+    end)
+    step(function()
+        t:shot("grid")
+        t:check("the grid shows the buttons of most priority and the dots",
+            layout:button("forward") and layout:button("backward") and layout:button("open_drawer")
+            and not layout:button("qr"), shown_ids(layout))
+        t.grid = grab(layout:rects().controls)
+        t.dots = layout:buttonRect("open_drawer")
+        tap_drawer(t, plugin, "open_drawer", true)
+    end)
+    step(function()
+        t:shot("drawer")
+        t:check("back is in the cell of the dots", same_rect(layout:buttonRect("close_drawer"),
+            t.dots))
+        t:check("the drawer has the other buttons", layout:button("qr") and layout:button("close"),
+            shown_ids(layout))
+        tap_buttons(t, plugin, "dark")
+    end)
+    step(function()
+        t:shot("drawer_dark")
+        t:check("a button of the drawer works, and the drawer stays", session:isDark()
+            and layout:isDrawerOpen())
+        tap_buttons(t, plugin, "dark")
+        tap_drawer(t, plugin, "close_drawer", false)
+    end)
+    step(function()
+        UIManager:forceRePaint()
+        t:check("closed, the room beside the board is as it was",
+            differences(t.grid, grab(layout:rects().controls)) == 0)
+        tap_buttons(t, plugin, "open_drawer")
+        drag_divider(t, layout, layout:splitAxis() == "y" and -60 or 60)
+    end)
+    step(function()
+        t:shot("divider_moved")
+        t:check("moving the divider closes the drawer", not layout:isDrawerOpen())
+        tap_buttons(t, plugin, "open_drawer", "close")
+        plugin:toggle()
+    end)
+    step(function()
+        t:check("closing and opening the window closes the drawer", layout:isSplit()
+            and not layout:isDrawerOpen())
+    end)
+    shots_with_share(t, plugin, step, "third")
+    shots_with_share(t, plugin, step, "half")
+    step(function()
+        Split.GRID_SHARE = share
+        divider_to(t, layout, divider_places(layout)[1][2])
+        tap_buttons(t, plugin, "swap", "close_drawer")
+    end)
+    step(function()
+        t:shot("second")
+        tap_buttons(t, plugin, "open_drawer")
+    end)
+    step(function()
+        t:shot("second_drawer")
+        tap_buttons(t, plugin, "swap", "float")
+        plugin:toggle()
     end)
     return steps
 end
@@ -1570,11 +1724,7 @@ local function pages(t, plugin, reflowed)
                 book_inside(ui, layout:readerRect()))
             t.laid_out = book_layout(ui)
             t.page_place = ui.paging and place_in_page(ui)
-            local from = center(layout:rects().divider)
-            local to = layout:splitAxis() == "y" and offset(from, 0, travel)
-                or offset(from, travel, 0)
-            t:press(from, to, false)
-            t:lift(from, to, "pan_release")
+            drag_divider(t, layout, travel)
         end)
         step(function()
             t:shot("moved_" .. i)
@@ -1603,9 +1753,9 @@ local function reflow(t, plugin)
 end
 
 local SCENARIOS = { h03 = h03, h04 = h04, h05 = h05, h07 = h07, h08 = h08, reset = reset,
-    edit = edit, line = line, h16 = h16, h17 = h17, h18 = h18, e03 = e03, readme = readme,
-    kit = kit, dark = dark, idle = idle, prefs = prefs,
-    pages = pages, reflow = reflow }
+    edit = edit, line = line, h16 = h16, h17 = h17, h18 = h18, h19 = h19, e03 = e03,
+    readme = readme, kit = kit, dark = dark, idle = idle, prefs = prefs, pages = pages,
+    reflow = reflow }
 
 function SelfTest.start(plugin)
     local t = setmetatable({ shots = 0, results = {}, failed = false }, SelfTest)
