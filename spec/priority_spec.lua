@@ -10,10 +10,11 @@ local center, contains, overlap = Rects.center, Rects.contains, Rects.overlap
 local ids_of = Rects.buttonIds
 
 local PORTRAIT, LANDSCAPE = { 632, 840 }, { 840, 632 }
--- The buttons of the main row split, by priority, and those that step along the line.
-local PRIORITY = { "forward", "backward", "flip", "edit", "reset", "close", "float", "swap", "dark",
-    "qr" }
-local NAVIGATION = { "backward", "forward" }
+-- The buttons of the main row split, by priority, and those that step along the line: E01 put the
+-- fork button third, and cut after reset.
+local PRIORITY = { "forward", "backward", "fork", "flip", "edit", "reset", "cut", "close", "float",
+    "swap", "dark", "qr" }
+local NAVIGATION = { "fork", "backward", "forward" }
 local DOTS, BACK = "open_drawer", "close_drawer"
 
 -- A layout split on a screen, with the scale of the screen and the sizes of ui/theme.lua.
@@ -59,6 +60,11 @@ end
 
 -- Buttons by priority, alone --------------------------------------------------------------------
 
+-- Ten buttons by priority, the two arrows among them, to arrange in the grids of this part.
+local TEN = { "forward", "backward", "flip", "edit", "reset", "close", "float", "swap", "dark",
+    "qr" }
+local ARROWS = { "backward", "forward" }
+
 -- A grid of columns by rows of square cells of side, its bottom right corner at 300, 200, that
 -- shows shown buttons of count.
 local function plain_grid(columns, rows, count)
@@ -80,7 +86,7 @@ test("a cell of a grid by priority is counted from the bottom right, and the dra
 
 test("the arrows at the right end of the bottom row, the rest by priority from the bottom, and"
     .. " the dots last", function()
-        local placed = Split.arrange(plain_grid(3, 2, 10), PRIORITY, NAVIGATION)
+        local placed = Split.arrange(plain_grid(3, 2, 10), TEN, ARROWS)
         eq(placed.shown, {
             { id = "forward", column = 3, row = 1 }, { id = "backward", column = 2, row = 1 },
             { id = "flip", column = 1, row = 1 }, { id = "edit", column = 1, row = 2 },
@@ -93,13 +99,13 @@ test("the arrows at the right end of the bottom row, the rest by priority from t
     end)
 
 test("in one row the dots are the last cell left of the arrows", function()
-    local placed = Split.arrange(plain_grid(5, 1, 10), PRIORITY, NAVIGATION)
+    local placed = Split.arrange(plain_grid(5, 1, 10), TEN, ARROWS)
     eq(placed.more, { column = 3, row = 1 })
     eq(placed.shown[3], { id = "flip", column = 1, row = 1 })
 end)
 
 test("when every button fits there are no dots and no drawer", function()
-    local placed = Split.arrange(plain_grid(3, 4, 10), PRIORITY, NAVIGATION)
+    local placed = Split.arrange(plain_grid(3, 4, 10), TEN, ARROWS)
     eq(placed.more, nil)
     eq(placed.drawer, {})
     eq(#placed.shown, 10)
@@ -138,32 +144,34 @@ test("a grid by priority gets smaller cells where the drawer or a line of moves 
 
 test("at the default split, two rows of three in portrait, one row in landscape", function()
     local closed, open = grids(split(PORTRAIT))
-    eq(closed, { { "edit", "reset", DOTS }, { "flip", "backward", "forward" } })
-    eq(open, { { "dark", "qr" }, { "close", "float", "swap" }, { "edit", "reset", BACK },
-        { "flip", "backward", "forward" } })
+    eq(closed, { { "flip", "edit", DOTS }, { "fork", "backward", "forward" } })
+    eq(open, { { "qr" }, { "float", "swap", "dark" }, { "reset", "cut", "close" },
+        { "flip", "edit", BACK }, { "fork", "backward", "forward" } })
     closed, open = grids(split(LANDSCAPE))
-    eq(closed, { { "flip", "edit", "reset", DOTS, "backward", "forward" } })
-    eq(open, { { "close", "float", "swap", "dark", "qr" },
-        { "flip", "edit", "reset", BACK, "backward", "forward" } })
+    eq(closed, { { "flip", "edit", DOTS, "fork", "backward", "forward" } })
+    eq(open, { { "qr" }, { "reset", "cut", "close", "float", "swap", "dark" },
+        { "flip", "edit", BACK, "fork", "backward", "forward" } })
 end)
 
 test("the board at its biggest: a narrow column in portrait, every button under it in landscape",
     function()
         local closed = grids(place_divider(split(PORTRAIT), "biggest"))
-        eq(closed, { { "float", DOTS }, { "reset", "close" }, { "flip", "edit" },
+        eq(closed, { { "cut", DOTS }, { "edit", "reset" }, { "flip", "fork" },
             { "backward", "forward" } })
         closed = grids(place_divider(split(LANDSCAPE), "biggest"))
-        eq(closed, { { "flip", "edit", "reset", "close", "float", "swap", "dark", "qr", "backward",
-            "forward" } })
+        eq(closed, { { "flip", "edit", "reset", "cut", "close", "float", "swap", "dark", "qr",
+            "fork", "backward", "forward" } })
     end)
 
-test("the board at its smallest: one row of five in portrait, two of four in landscape",
+-- With the fork button among those that step along the line (E01), the least cells are six: in
+-- portrait two rows of five, where they were one before E01.
+test("the board at its smallest: two rows of five in portrait, two of four in landscape",
     function()
         local closed = grids(place_divider(split(PORTRAIT), "smallest"))
-        eq(closed, { { "flip", "edit", DOTS, "backward", "forward" } })
+        eq(closed, { { "reset", "cut", "close", "float", DOTS },
+            { "flip", "edit", "fork", "backward", "forward" } })
         closed = grids(place_divider(split(LANDSCAPE), "smallest"))
-        eq(closed, { { "reset", "close", "float", DOTS },
-            { "flip", "edit", "backward", "forward" } })
+        eq(closed, { { "edit", "reset", "cut", DOTS }, { "flip", "fork", "backward", "forward" } })
     end)
 
 test("the grid takes at most its share of the room, unless its least cells need more", function()
@@ -179,10 +187,12 @@ test("a row not full is the top one, with its buttons on the right and the hole 
     function()
         local layout = split(PORTRAIT)
         layout:setDrawer(true)
-        local room, dark, qr = layout:rects().controls, layout:buttonRect("dark"),
-            layout:buttonRect("qr")
-        eq(qr.x + qr.w, room.x + room.w)
-        eq(dark.x - room.x, layout:buttonRect("close").w)
+        local rows = Rects.rowsOf(layout:buttons())
+        local room, top, below = layout:rects().controls, rows[1], rows[2]
+        local last = top[#top].rect
+        assert(#top < #below, "the top row is full")
+        eq(last.x + last.w, room.x + room.w)
+        eq(top[1].rect.x, below[#below - #top + 1].rect.x)
     end)
 
 -- The drawer ------------------------------------------------------------------------------------
@@ -216,7 +226,7 @@ test("with every button showing there is no drawer to open", function()
 end)
 
 test("the drawer opens over the moves, which keep the room above it", function()
-    local layout = split(PORTRAIT)
+    local layout = split(LANDSCAPE)
     local closed = layout:rects()
     layout:setDrawer(true)
     local open = layout:rects()
@@ -366,14 +376,25 @@ local function assert_places(layout, where)
     local forward, backward = layout:button("forward").rect, layout:button("backward").rect
     eq(bottom[#bottom].rect, forward, where .. "forward not at the right of the bottom row")
     eq(bottom[#bottom - 1].rect, backward, where .. "backward not left of forward")
+    local fork = layout:button("fork").rect
+    if #bottom > 2 then
+        eq(bottom[#bottom - 2].rect, fork, where .. "fork not left of backward")
+    else
+        local above = rows[#rows - 1]
+        eq(above[#above].rect, fork, where .. "fork not at the right of the row above the arrows")
+    end
     local dots = layout:button(DOTS)
     if not dots then
         return
     end
+    local steps = {}
+    for _, id in ipairs(NAVIGATION) do
+        steps[id] = true
+    end
     for _, button in ipairs(buttons) do
         local r = button.rect
         assert(r.y >= dots.rect.y, where .. button.id .. " above the dots")
-        assert(r.y > dots.rect.y or r.x <= dots.rect.x or r.x >= backward.x,
+        assert(r.y > dots.rect.y or r.x <= dots.rect.x or steps[button.id],
             where .. button.id .. " right of the dots")
     end
 end

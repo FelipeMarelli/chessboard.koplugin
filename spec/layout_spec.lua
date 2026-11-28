@@ -94,7 +94,8 @@ test("C2: the board and a row of buttons under it, inside the window", function(
 end)
 
 -- The buttons of the main row, from left to right.
-local MAIN_ROW = { "peek", "move", "flip", "edit", "more", "backward", "forward", "close" }
+-- E01 put the fork button in the place of close, which went to the more row.
+local MAIN_ROW = { "peek", "move", "flip", "edit", "more", "fork", "backward", "forward" }
 
 -- The buttons of the row shown that lie in an area.
 local function buttons_in(layout, area)
@@ -132,14 +133,14 @@ local function assert_buttons_fit(layout, scale)
     eq(count, #layout:buttons())
 end
 
-test("C2: eye, move, flip, edit and more from the left; backward, forward and close at the right",
-    function()
+test("C2, E01 C6: eye, move, flip, edit and more from the left; fork, backward and forward at"
+    .. " the right", function()
         local layout = new(632, 840)
         local row = layout:rects().buttons
         assert_buttons_fit(layout, SCALE)
         eq(ids_of(layout), MAIN_ROW)
         eq(layout:buttonRect("peek").x, row.x)
-        eq(layout:buttonRect("close").x + layout:buttonRect("close").w, row.x + row.w)
+        eq(layout:buttonRect("forward").x + layout:buttonRect("forward").w, row.x + row.w)
         eq(layout:buttonRect("peek"), layout:buttons()[1].rect)
         eq(layout:buttonRect("nothing"), nil)
     end)
@@ -240,14 +241,14 @@ end)
 
 test("C10: taps on the buttons and between them", function()
     local layout = new(632, 840)
-    eq(layout:hit(center(layout:buttonRect("close"))), { zone = "button", button = "close" })
+    eq(layout:hit(center(layout:buttonRect("fork"))), { zone = "button", button = "fork" })
     eq(layout:hit(center(layout:buttonRect("flip"))), { zone = "button", button = "flip" })
     eq(layout:hit(center(layout:buttonRect("edit"))), { zone = "button", button = "edit",
         opens = "edit" })
     -- On a big screen the row has room between the left buttons and the right ones.
     local big = new(1272, 1696)
     local last = big:buttonRect("more")
-    assert(last.x + last.w + 1 < big:buttonRect("backward").x, "no room between the buttons")
+    assert(last.x + last.w + 1 < big:buttonRect("fork").x, "no room between the buttons")
     eq(big:hit(last.x + last.w + 1, last.y + 1), { zone = "button" })
 end)
 
@@ -275,7 +276,7 @@ test("C10: every point inside the window, border included, belongs to some part"
         assert(layout:hit(w.x + w.w - 1, y, false))
     end
     eq(layout:hit(w.x, w.y + w.h - 1, false), { zone = "button", button = "peek" })
-    eq(layout:hit(w.x + w.w - 1, w.y + w.h - 1, false), { zone = "button", button = "close" })
+    eq(layout:hit(w.x + w.w - 1, w.y + w.h - 1, false), { zone = "button", button = "forward" })
     eq(layout:hit(w.x + w.w - 1, w.y, false), { zone = "board", square = 64 })
 end)
 
@@ -374,7 +375,7 @@ test("H04: moveTo puts the top left corner of the window at a point", function()
     eq(now.window, { x = 40, y = 50, w = before.window.w, h = before.window.h })
     eq(now.board.x - now.window.x, before.board.x - before.window.x)
     eq(now.board.y - now.window.y, before.board.y - before.window.y)
-    eq(layout:buttonRect("close").y, now.buttons.y)
+    eq(layout:buttonRect("forward").y, now.buttons.y)
 end)
 
 test("H04 C3: moved past an edge, the window rests against that edge, at the margin", function()
@@ -679,7 +680,7 @@ test("H04 C1: a drag from anywhere on the window but the move button is the wind
     local r = layout:rects()
     local move, more = layout:buttonRect("move"), layout:buttonRect("more")
     local points = {
-        { center(layout:buttonRect("close")) }, { center(layout:buttonRect("flip")) },
+        { center(layout:buttonRect("fork")) }, { center(layout:buttonRect("flip")) },
         { r.window.x, r.window.y }, { r.ranks.x + 2, r.ranks.y + 50 },
         { r.files.x + 50, r.files.y + 2 }, { move.x + move.w, move.y + 2 },
         { more.x + more.w, more.y + 2 },
@@ -712,14 +713,17 @@ end
 
 local STEP = 6 -- SIZES.size_step on the emulator
 
-test("the more button shows the buttons used less often: back, size, reset, split, QR, dark",
-    function()
+test("the more button shows the buttons used less often: back, size, reset, cut, split, QR, dark"
+    .. " and close at the right (E01)", function()
         local layout = new(632, 840)
         eq(tap_button(layout, "more"), { zone = "button", button = "more", opens = "more" })
         layout:showRow("more")
-        eq(ids_of(layout), { "back", "size", "reset", "split", "qr", "dark" })
+        eq(ids_of(layout), { "back", "size", "reset", "cut", "split", "qr", "dark", "close" })
         eq(tap_button(layout, "back"), { zone = "button", button = "back", opens = "main" })
         eq(tap_button(layout, "reset"), { zone = "button", button = "reset" })
+        eq(tap_button(layout, "close"), { zone = "button", button = "close" })
+        local row, close = layout:rects().buttons, layout:buttonRect("close")
+        eq(close.x + close.w, row.x + row.w)
     end)
 
 test("H05 C1: the size button, in the more row, shows the size row: back, smaller and bigger",

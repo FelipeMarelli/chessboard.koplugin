@@ -292,8 +292,8 @@ test("split, the main row has the buttons of the game, QR, dark, swap and float;
     function()
         local layout = split(PORTRAIT)
         layout:setDrawer(true)
-        eq(ids_of(layout), { "forward", "backward", "flip", "edit", "reset", "close_drawer",
-            "close", "float", "swap", "dark", "qr" })
+        eq(ids_of(layout), { "forward", "backward", "fork", "flip", "edit", "close_drawer", "reset",
+            "cut", "close", "float", "swap", "dark", "qr" })
     end)
 
 test("the more row of the floating window has the button that splits the screen", function()
@@ -345,7 +345,7 @@ test("split, a tap finds the squares, the buttons, the strip and the divider", f
         local layout = split(size)
         eq(layout:hit(center(layout:squareRect(Rules.squareFromName("e4"), false))),
             { zone = "board", square = Rules.squareFromName("e4") })
-        eq(layout:hit(center(layout:buttonRect("reset"))), { zone = "button", button = "reset" })
+        eq(layout:hit(center(layout:buttonRect("flip"))), { zone = "button", button = "flip" })
         eq(layout:hit(center(layout:buttonRect("edit"))),
             { zone = "button", button = "edit", opens = "edit" })
         eq(layout:hit(center(layout:rects().notation)), { zone = "notation" })

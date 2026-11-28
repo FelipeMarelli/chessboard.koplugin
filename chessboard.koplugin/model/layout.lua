@@ -20,19 +20,21 @@ local FILES = 8
 -- The rows of buttons under the board, by name. Each has its buttons from the left edge and from
 -- the right edge, in order. The main row shows first; a button of OPENS shows another row instead
 -- of acting, and the back button of any row shows the main one again. "peek" hides the window
--- while the finger is on it; "move" is the one to drag the window by; "backward" and "forward"
--- step along the line of moves, next to close; "more" opens a row with the buttons used less
--- often, among them "qr", which shows the game as a QR code that opens it on lichess. A row with
--- upper buttons puts them after the others when they all fit there at their usual width, and the
--- window has no strip of moves while it shows; else, from the left, in the place of the strip.
+-- while the finger is on it; "move" is the one to drag the window by; "fork" goes back to the last
+-- fork of the line of moves, and "backward" and "forward" step along it; "more" opens a row with
+-- the buttons used less often, among them "cut", which deletes the variation shown, "qr", which
+-- shows the game as a QR code that opens it on lichess, and "close". A row with upper buttons puts
+-- them after the others when they all fit there at their usual width, and the window has no strip
+-- of moves while it shows; else, from the left, in the place of the strip.
 local MAIN_ROW = "main"
 local MOVE_BUTTON = "move"
 local PEEK_BUTTON = "peek"
 local BACK_BUTTON = "back"
 local ROWS = {
     main = { left = { PEEK_BUTTON, MOVE_BUTTON, "flip", "edit", "more" },
-        right = { "close", "forward", "backward" } },
-    more = { left = { BACK_BUTTON, "size", "reset", "split", "qr", "dark" }, right = {} },
+        right = { "forward", "backward", "fork" } },
+    more = { left = { BACK_BUTTON, "size", "reset", "cut", "split", "qr", "dark" },
+        right = { "close" } },
     size = { left = { BACK_BUTTON, "smaller", "bigger" }, right = {} },
     edit = { left = { BACK_BUTTON, "clear", "erase" }, right = {},
         upper = { "color", "king", "queen", "rook", "bishop", "knight", "pawn" } },
@@ -46,14 +48,14 @@ local OPENS = { size = "size", edit = "edit", more = "more" }
 -- the three dots; the others show all their buttons in a grid that makes them smaller, from the
 -- top left.
 local SPLIT_ROWS = {
-    main = { "forward", "backward", "flip", "edit", "reset", "close", "float", "swap", "dark",
-        "qr" },
+    main = { "forward", "backward", "fork", "flip", "edit", "reset", "cut", "close", "float",
+        "swap", "dark", "qr" },
     edit = { "color", "king", "queen", "rook", "bishop", "knight", "pawn", BACK_BUTTON, "clear",
         "erase" },
 }
 -- The rows by priority while split, with their buttons that step along the line, from the left:
 -- they go at the right end of the bottom row of the grid.
-local SPLIT_NAVIGATION = { main = { "backward", "forward" } }
+local SPLIT_NAVIGATION = { main = { "fork", "backward", "forward" } }
 -- The three dots that open the drawer, and the back button they turn into, which closes it.
 local OPEN_DRAWER, CLOSE_DRAWER = "open_drawer", "close_drawer"
 
