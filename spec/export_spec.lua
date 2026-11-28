@@ -17,6 +17,12 @@ test("the PGN of a game from the usual start: numbered moves with checks, no res
         "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# *")
 end)
 
+test("some moves in plain text as the PGN writes them, with checks, from either side", function()
+    eq(Export.movetext(game_of(nil, unpack(SCHOLAR)):recentMoves(2)), "3... Nf6 4. Qxf7#")
+    eq(Export.movetext(game_of(nil, "e2e4", "e7e5"):recentMoves(2)), "1. e4 e5")
+    eq(Export.movetext({}), "")
+end)
+
 test("the PGN of a game with no moves is only its result", function()
     eq(Export.pgn(game_of()), "*")
 end)

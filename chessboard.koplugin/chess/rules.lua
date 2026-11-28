@@ -8,7 +8,7 @@
 -- AGENTS.md; FEN is read strictly and keeps the move number; notation hands the piece
 -- letter apart so a figurine can replace it; moves are checked before they are applied; positions
 -- can be validated; the helpers tied to Ink Knight's games and screens were removed; the color of
--- a piece and whether a move captures are public.
+-- a piece, whether a move captures and the notation of a move as one string are public.
 --
 -- Unlike the rest of the plugin (AGPL-3.0), this file is licensed under the GNU General Public
 -- License, version 3 only: see LICENSE-GPL-3.0 in this folder. Section 13 of both licenses allows
@@ -683,6 +683,11 @@ function Rules.sanText(position, move)
     if not parts then
         return nil, err
     end
+    return Rules.sanString(parts)
+end
+
+-- The notation of a move as Rules.san gives it, in one string: "Nbd7+".
+function Rules.sanString(parts)
     return (parts.piece and parts.piece:upper() or "") .. parts.text
         .. (parts.promotion and ("=" .. parts.promotion:upper()) or "") .. parts.suffix
 end

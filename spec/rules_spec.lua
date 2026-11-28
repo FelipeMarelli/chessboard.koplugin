@@ -255,6 +255,12 @@ test("C7: the piece letter comes apart from the rest", function()
         { piece = "n", text = "c6", suffix = "" })
 end)
 
+test("C7: the notation of a move in one string, from its parts", function()
+    eq(Rules.sanString({ piece = "n", text = "bd7", suffix = "+" }), "Nbd7+")
+    eq(Rules.sanString({ text = "e8", promotion = "q", suffix = "#" }), "e8=Q#")
+    eq(Rules.sanString(san(Rules.START_FEN, "e2e4")), "e4")
+end)
+
 test("C7: disambiguation by file, by rank and by both", function()
     local knights = "rnbqkb1r/ppp1pppp/5n2/3p4/3P4/5N2/PPP1PPPP/RNBQKB1R b KQkq - 2 3"
     eq(Rules.sanText(pos(knights), move("b8d7")), "Nbd7")

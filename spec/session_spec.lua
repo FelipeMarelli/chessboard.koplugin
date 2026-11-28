@@ -931,6 +931,41 @@ test("E01 C7: an edited position that starts a new game drops every variation", 
     eq(session:view().buttons.fork, false)
 end)
 
+-- The King's Gambit, 1. e4 e5 2. f4 exf4 3. Nf3, and 3. g3 fxg3 4. hxg3 h5 5. Rxh5 Rxh5 played
+-- after it from 2... exf4: the position shown is at the end of the variation.
+local function gambit()
+    local session = session_at()
+    tap(session, "e2", "e4", "e7", "e5", "f2", "f4", "e5", "f4", "g1", "f3")
+    session:navigate("back")
+    tap(session, "g2", "g3", "f4", "g3", "h2", "g3", "h7", "h5", "h1", "h5", "h8", "h5")
+    return session
+end
+
+test("E01 C12: before deleting, the question names the variation by its first moves and how many"
+    .. " moves it has, in the singular or the plural", function()
+        local session = gambit()
+        eq(session:deletion(), { text = "Delete the variation %1 (%2 moves)?",
+            moves = "3. g3 fxg3 4. hxg3…", count = 6 })
+        session:navigate("back"); session:navigate("back"); session:navigate("back")
+        tap(session, "d7", "d5")
+        eq(session:deletion(), { text = "Delete the variation %1 (%2 move)?",
+            moves = "4... d5", count = 1 })
+        session:navigate("back")
+        session:chooseContinuation(1)
+        eq(session:deletion().count, 7)
+        session:navigate("start")
+        eq(session:deletion(), nil)
+        eq(session:view().buttons.cut, false)
+    end)
+
+test("E01 C12: asking changes nothing; the moves of a short variation have no ellipsis", function()
+    local session = forked()
+    local before = session:view()
+    eq(session:deletion(), { text = "Delete the variation %1 (%2 move)?", moves = "2. Bc4",
+        count = 1 })
+    eq(session:view(), before)
+end)
+
 test("E01 C12: the cut button deletes the variation shown, disabled on the main line", function()
     local session = forked()
     tap(session, "g8")

@@ -241,6 +241,36 @@ function Game:canDeleteVariation()
     return variation_start(self) ~= nil
 end
 
+-- How many moves there are from a node on, its own included: all of its continuations, and theirs.
+local function size_of(node)
+    local count, pending = 0, { node }
+    while #pending > 0 do
+        local each = table.remove(pending)
+        count = count + 1
+        for _, child in ipairs(each.children) do
+            pending[#pending + 1] = child
+        end
+    end
+    return count
+end
+
+-- The variation the current position is in (see deleteVariation): its first moves, up to count,
+-- from the one that starts it along the main continuation of each position, each as lastMove
+-- gives it; and size, how many moves deleting it deletes, those of the variations inside it
+-- included. Nil on the main line.
+function Game:variation(count)
+    local start = variation_start(self)
+    if not start then
+        return nil
+    end
+    local moves, node = {}, start
+    while node and #moves < count do
+        moves[#moves + 1] = move_of(node)
+        node = node.children[1]
+    end
+    return { moves = moves, size = size_of(start) }
+end
+
 -- Deletes the variation the current position is in: the move closest behind it that is not the
 -- main continuation of its position, with everything after it. The position it started from
 -- becomes the current one; its current line goes back to the main continuation if it went along

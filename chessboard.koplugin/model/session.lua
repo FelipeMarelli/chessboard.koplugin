@@ -428,6 +428,31 @@ function Session:chooseContinuation(index)
     return true
 end
 
+-- How many moves of the variation to delete the question names, before an ellipsis when it has
+-- more.
+local DELETION_MOVES = 3
+local ELLIPSIS = "…"
+
+-- What to ask before deleting the variation the position shown is in, as plain texts to
+-- translate: text, the question with %1 for the variation and %2 for how many moves it has, in
+-- the singular or the plural by count; moves, its first moves in plain text as the PGN of lichess
+-- writes them ("3. g3 fxg3 4. hxg3…", see Export.movetext); and count, how many moves deleting it
+-- deletes, those of the variations inside it included (see game:variation). Nil on the main line.
+function Session:deletion()
+    local variation = self.game:variation(DELETION_MOVES)
+    if not variation then
+        return nil
+    end
+    local count = variation.size
+    local moves = Export.movetext(variation.moves)
+    return {
+        text = count == 1 and "Delete the variation %1 (%2 move)?"
+            or "Delete the variation %1 (%2 moves)?",
+        moves = count > #variation.moves and moves .. ELLIPSIS or moves,
+        count = count,
+    }
+end
+
 -- Deletes the variation the position shown is in (see game:deleteVariation), and drops the
 -- selection. Returns whether there was one.
 function Session:deleteVariation()
