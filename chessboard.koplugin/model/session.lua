@@ -83,6 +83,7 @@ end
 local function moved(self, shows_chips)
     forget_choice(self)
     self.chips_shown = shows_chips
+    self.continuations = nil
 end
 
 local function play(self, move)
@@ -324,9 +325,26 @@ local STEPS = {
     fork = { "backToFork", true },
 }
 
+-- The chips of the position shown as Session:chips gives them when shown, or nil off a fork. They
+-- are kept until the position changes (see moved; a position given by the game is another table
+-- after it started again), as they take the notation of every continuation and the layout asks
+-- for them each time it places the window.
+local function fork_chips(self)
+    local position = self.game:position()
+    local kept = self.continuations
+    if kept and kept.position == position then
+        return kept.chips
+    end
+    local moves, current = self.game:continuations()
+    local chips = #moves > 1
+        and { moves = moves, current = current, numbered = is_numbered(self.game) } or nil
+    self.continuations = { position = position, chips = chips }
+    return chips
+end
+
 -- Whether the position shown has more than one continuation.
 local function is_fork(self)
-    return #self.game:continuations() > 1
+    return fork_chips(self) ~= nil
 end
 
 -- Whether the fork button shows the hidden chips of the position shown, instead of going back.
@@ -366,11 +384,7 @@ function Session:chips()
     if self.editor or not self.chips_shown then
         return nil
     end
-    local moves, current = self.game:continuations()
-    if #moves < 2 then
-        return nil
-    end
-    return { moves = moves, current = current, numbered = is_numbered(self.game) }
+    return fork_chips(self)
 end
 
 -- A tap on a chip, by its number among the continuations: it enters that one, which becomes the
