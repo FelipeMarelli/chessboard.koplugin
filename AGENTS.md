@@ -221,7 +221,7 @@ layout:setDrawer(open)     layout:isDrawerOpen()          -- split, the buttons 
 - The window shows one button row at a time, by name (`"main"`, `"size"`, the editor's). A button can open another row instead of acting (`opens`); `"back"` opens the main one; opening or closing the window goes back to the main one. To add a row, declare it in `model/layout.lua` with the button that opens it. A row can have top buttons, in the place of the move strip.
 - Buttons are laid out like a CSS flex row: if they don't fit at their size, they all shrink equally.
 - Main row, from the left: eye (while the finger is on it the window is hidden: `isHidden`), move (the only place from which a drag moves the window), flip, edit and more; on the right, fork (back to the last fork), backward and forward. Held down, the arrows go to the start and the end of the current line. The more row: back, size, reset (trash can), cut (deletes a variation), split, QR and dark; close on the right.
-- At a fork (more than one continuation of the position shown), its continuations show as chips (`useChips`, `chips`): floating, in one row in the place of the move strip, unless the row shown has top buttons; split, in rows as high as a button between the moves and the grid, with the grid's edges, as many as fit while a line of moves stays (one row, as low as a line of moves, when no line stays). The chips of a row are as wide; those that do not fit are left out, never the current one.
+- At a fork (more than one continuation of the position shown), its continuations show as chips (`useChips`, `chips`): floating, in one row in the place of the move strip, unless the row shown has top buttons; split, in rows as high as a button between the moves and the grid, on the grid's columns, as many as fit while a line of moves stays (one row, as low as a line of moves, when no line stays). The chips of a row are as wide; those that do not fit are left out, never the current one.
 - Split, the main row is by priority (`model/split.lua`): as many buttons as fit at a comfortable size, in whole rows at the foot of the room beside the board, fork and the arrows at the right end of the bottom row; when not all fit, the last cell has three dots (`open_drawer`) that open a drawer with the rest right above the grid, and turn into back (`close_drawer`). The other split rows show all their buttons in a grid that shrinks them.
 - A button that would do nothing comes with `enabled = false`, and `hit` treats it like the row between buttons (`{ zone = "button" }` without `button`). `hit` counts the thin window border as part of the neighboring zone; with the window closed it returns `nil`.
 
@@ -277,10 +277,12 @@ A chip writes its move as the first one the strip shows. White's moves carry a n
 
 ```lua
 chips.fit(widths, room, most_rows, current)   -- -> { columns, rows, first, last }
-chips.place(fit, block)                       -- -> { { index, rect }, ... }
+chips.fitPerRow(count, per_row, most_rows, current)   -- the same, per_row of them side by side
+chips.widest(widths)                          -- -> the widest, at least 1
+chips.place(fit, block, edge)                 -- -> { { index, rect }, ... }
 ```
 
-`fit` shows every chip if they fit in `most_rows` rows `room` wide, all as wide as the widest needs; else as many as fit, in order, with `current` among them. Rows are as even as can be, the top ones full. `place` lays them in `block` in rows of the same height, the columns sharing its width.
+`fit` shows every chip if they fit in `most_rows` rows `room` wide, all as wide as the widest needs; else as many as fit, in order, with `current` among them. Rows are as even as can be, the top ones full. `place` lays them in `block` in rows of the same height, each row from the left; `edge(j)` gives the x of the left edge of column `j + 1` of chips, and without it the columns share the width of the block. Split, a chip spans the fewest columns of the grid of buttons that hold the widest chip, so its edges are those of the cells under it; floating, the chips share the strip.
 
 **`model/library.lua`** and **`model/state.lua`** (planned)
 

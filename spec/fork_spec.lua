@@ -4,11 +4,34 @@ local Helper = require("helper")
 local Layout = require("model/layout")
 local Rects = require("rects")
 local SIZES = require("sizes")
+local Split = require("model/split")
 local Splits = require("splits")
 local eq, test = Helper.eq, Helper.test
 local center, contains, overlap = Rects.center, Rects.contains, Rects.overlap
 
 local PORTRAIT, LANDSCAPE = Splits.PORTRAIT, Splits.LANDSCAPE
+
+-- The x of every edge between the columns of the grid of buttons of a split layout, its left and
+-- right edges too, as a set.
+local function column_edges(layout)
+    local _, _, _, grid = layout:splitRects()
+    local edges = { [grid.left] = true }
+    for column = 1, grid.columns do
+        local cell = Split.cell(grid, column, 1)
+        edges[cell.x + cell.w] = true
+    end
+    return edges
+end
+
+-- Every chip shown starts and ends on an edge of the columns of the grid.
+local function assert_on_columns(layout, where)
+    local edges = column_edges(layout)
+    for _, chip in ipairs(layout:chips()) do
+        local rect = chip.rect
+        assert(edges[rect.x] and edges[rect.x + rect.w],
+            (where or "") .. "chip " .. chip.index .. " off the columns of the grid")
+    end
+end
 
 -- Gives a layout count chips whose texts are width pixels wide, the one of current (the last one
 -- when nil) that of the current line.
@@ -119,6 +142,28 @@ test("split, the chips have the edges of the grid of buttons", function()
     end
 end)
 
+test("split, each chip spans the fewest columns of the grid that hold the widest, from the left",
+    function()
+        for _, case in ipairs({ { LANDSCAPE, "smallest" }, { LANDSCAPE }, { PORTRAIT } }) do
+            local layout = split(case[1], 5, 50, case[2])
+            local _, _, _, grid = layout:splitRects()
+            local chips = layout:chips()
+            assert_on_columns(layout)
+            eq(chips[1].rect.x, grid.left)
+            assert(chips[1].rect.w >= 50 + 2 * layout.px.chip_pad, "chip too narrow")
+            assert(chips[1].rect.w < 2 * (50 + 2 * layout.px.chip_pad) or grid.columns == 1,
+                "chip wider than it needs")
+        end
+    end)
+
+test("split, a chip wider than the grid takes the whole of it", function()
+    local layout = split(PORTRAIT, 2, 400)
+    local _, _, _, grid = layout:splitRects()
+    for _, chip in ipairs(layout:chips()) do
+        eq({ chip.rect.x, chip.rect.x + chip.rect.w }, { grid.left, grid.right })
+    end
+end)
+
 test("split, the moves give up their room on a fork and take it back off it", function()
     local layout = Splits.new(PORTRAIT)
     local before = layout:rects().notation
@@ -183,6 +228,7 @@ local function assert_chips(layout, where)
             assert(not overlap(rect, chips[j].rect), where .. "chips on each other")
         end
     end
+    assert_on_columns(layout, where)
     for _, row in ipairs(Rects.rowsOf(chips)) do
         for _, chip in ipairs(row) do
             assert(math.abs(chip.rect.w - row[1].rect.w) <= 1, where .. "chips not as wide")

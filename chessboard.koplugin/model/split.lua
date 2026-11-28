@@ -145,12 +145,37 @@ local function beside_frame(axis, controls, frame)
     return along(axis, frame_a, framed, b, cross)
 end
 
+-- The x of the left edge of column j + 1 of a grid (j from 0; j = grid.columns: its right edge).
+local function column_edge(grid, j)
+    if j >= grid.columns then
+        return grid.right
+    end
+    return Split.cell(grid, j + 1, 1).x
+end
+
+-- The fewest columns of a grid side by side that are at least width wide wherever they start; all
+-- of them when none are.
+local function columns_for(grid, width)
+    for span = 1, grid.columns do
+        local narrowest = math.huge
+        for j = 0, grid.columns - span do
+            narrowest = math.min(narrowest, column_edge(grid, j + span) - column_edge(grid, j))
+        end
+        if narrowest >= width then
+            return span
+        end
+    end
+    return grid.columns
+end
+
 -- The chips of a fork (args.chips, the least width of each one, and args.current, the number of
 -- the one of the current line) in the room of controls above top, the gap of the moves under them:
 -- rows of chips as high as px.chip, with the same edges as the grid, as many as they need while a
 -- line of moves fits above them; one row when it does not, lower when the room is, but never lower
--- than a line of moves. Returns the chips placed (see Chips.place), the block of their rows and
--- its top; none when there are no chips or no room for them, as with the drawer open over it all.
+-- than a line of moves. Each chip spans the fewest columns of the grid that hold the widest one,
+-- so that its edges are those of the cells under it; each row fills from the left. Returns the
+-- chips placed (see Chips.place), the block of their rows and its top; none when there are no
+-- chips or no room for them, as with the drawer open over it all.
 local function place_chips(controls, grid, px, args, top)
     local needs = args.chips or {}
     local bottom = top - px.spacing
@@ -160,10 +185,12 @@ local function place_chips(controls, grid, px, args, top)
     end
     local h = math.min(px.chip, room)
     local most = math.max(1, math.floor((room - px.notation - px.spacing) / h))
-    local w = grid.right - grid.left
-    local fit = Chips.fit(needs, w, most, args.current)
-    local block = { x = grid.left, y = bottom - fit.rows * h, w = w, h = fit.rows * h }
-    return Chips.place(fit, block), block, block.y
+    local span = columns_for(grid, Chips.widest(needs))
+    local fit = Chips.fitPerRow(#needs, math.floor(grid.columns / span), most, args.current)
+    local block = { x = grid.left, y = bottom - fit.rows * h, w = grid.right - grid.left,
+        h = fit.rows * h }
+    local placed = Chips.place(fit, block, function(j) return column_edge(grid, j * span) end)
+    return placed, block, block.y
 end
 
 -- The buttons by priority at the foot of the room beside the board, the drawer above them when
