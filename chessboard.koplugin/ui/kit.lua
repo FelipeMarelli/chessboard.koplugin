@@ -61,11 +61,14 @@ function Kit.fade(bb, x, y, side, gray, by)
         bb.setPixelBlend)
 end
 
--- A square filled with rounded corners. paintRoundedRect leaves them jagged: a thin
--- anti-aliased border of the same gray goes over its edge.
-function Kit.roundedSquare(bb, x, y, side, radius, color)
-    bb:paintRoundedRect(x, y, side, side, color, radius)
-    bb:paintBorder(x, y, side, side, Theme.px(Theme.BUTTON.stroke), color, radius, true)
+-- A rect filled with rounded corners, rounded by the share round of its shorter side.
+-- paintRoundedRect leaves them jagged: a thin anti-aliased border of the same gray goes over its
+-- edge.
+local function rounded(bb, rect, round, color)
+    local radius = math.floor(math.min(rect.w, rect.h) * round + 0.5)
+    bb:paintRoundedRect(rect.x, rect.y, rect.w, rect.h, color, radius)
+    bb:paintBorder(rect.x, rect.y, rect.w, rect.h, Theme.px(Theme.BUTTON.stroke), color, radius,
+        true)
 end
 
 -- The card of a button: a square as big as fits in its cell leaving Theme.BUTTON.gap around it.
@@ -94,9 +97,7 @@ function Kit.button(bb, cell, look, paint_face)
     local under = look.bare and ground or (look.down and style.down or style.face)
     Kit.fill(bb, cell, ground)
     if not look.bare then
-        local card = card_of(cell)
-        Kit.roundedSquare(bb, card.x, card.y, card.w, math.floor(card.w * style.round + 0.5),
-            under)
+        rounded(bb, card_of(cell), style.round, under)
     end
     paint_face(bb, cell, look.down and style.down_ink or style.ink)
     if look.dim then
@@ -104,6 +105,16 @@ function Kit.button(bb, cell, look, paint_face)
         local x, y = Rect.centred(cell, side, side)
         Kit.fade(bb, x, y, side, under, look.dim)
     end
+end
+
+-- A chip of a fork in the cell its row gives it: a card like that of a button, as long as the
+-- cell, leaving the same gap around it, with its text painted by paint_face(bb, card, ink).
+function Kit.chip(bb, cell, paint_face)
+    local style = Theme.BUTTON
+    Kit.fill(bb, cell, style.ground)
+    local card = Rect.inset(cell, Theme.px(style.gap))
+    rounded(bb, card, style.round, style.face)
+    paint_face(bb, card, style.ink)
 end
 
 return Kit

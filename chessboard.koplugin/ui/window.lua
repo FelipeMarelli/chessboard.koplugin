@@ -24,6 +24,7 @@ Window.__index = Window
 -- view: the ReaderView; layout and session: the models it shows; area: the ReaderArea that gives
 -- the book its part of the screen while split.
 function Window.new(view, layout, session, area)
+    layout:useChips(function() return Strip.chipWidths(session:chips()) end)
     return setmetatable({ view = view, layout = layout, session = session, area = area }, Window)
 end
 
@@ -181,6 +182,10 @@ local function tap_square(self, sq)
     repaint_if(self, self.session:tapSquare(sq).changed)
 end
 
+local function tap_chip(self, index)
+    repaint_if(self, self.session:chooseContinuation(index))
+end
+
 -- A tap off the squares while a promotion waits for its piece cancels it, and does nothing else.
 local function cancel_promotion(self)
     repaint_if(self, self.session:cancelPromotion())
@@ -225,6 +230,8 @@ function Window:onTap(ges)
     end
     if hit.square then
         self:run("square", tap_square, hit.square)
+    elseif hit.chip then
+        self:run("chip", tap_chip, hit.chip)
     elseif hit.opens and not self.session:isPromoting() then
         self:run(hit.button, show_row, hit.opens)
     else
@@ -447,6 +454,15 @@ function Window:repaintDivider()
     show_now(rects.divider)
 end
 
+-- The chips of a fork, each on its card. view is the session view.
+local function paint_chips(bb, chips, view)
+    for _, chip in ipairs(chips) do
+        Kit.chip(bb, chip.rect, function(target, card, ink)
+            Strip.paintChip(target, card, view.chips, chip.index, ink)
+        end)
+    end
+end
+
 local function paint_frame(bb, rects)
     local gray = Theme.GRAY
     Kit.fill(bb, rects.window, gray.frame)
@@ -475,6 +491,7 @@ function Window:paintTo(bb)
     elseif strip then
         Strip.paint(bb, strip, view.notation)
     end
+    paint_chips(bb, self.layout:chips(), view)
     local pressed = self.layout:pressedButton()
     local axis = self.layout:splitAxis()
     for _, button in ipairs(self.layout:buttons()) do
