@@ -287,6 +287,15 @@ local function same_rect(a, b)
     return a.x == b.x and a.y == b.y and a.w == b.w and a.h == b.h
 end
 
+-- How many of the repaints asked for since they were last forgotten were of rect.
+function SelfTest:repaintsOf(rect)
+    local count = 0
+    for _, r in ipairs(self.repaints) do
+        count = count + ((not r.full and same_rect(r, rect)) and 1 or 0)
+    end
+    return count
+end
+
 -- Checks that what was done since the repaints were last forgotten repainted rect once, with
 -- that kind of refresh, and nothing else.
 function SelfTest:repaintedOnce(name, rect, refresh)
@@ -1474,6 +1483,28 @@ local function branch(t, plugin, ...)
     end
 end
 
+-- The button of the dialog shown on top whose text is label, found among its widgets.
+local function dialog_button(label)
+    local pending = { top_widget() }
+    while #pending > 0 do
+        local widget = table.remove(pending)
+        if widget.text == label and widget.callback then
+            return widget
+        end
+        for _, child in ipairs(widget) do
+            pending[#pending + 1] = child
+        end
+    end
+end
+
+-- Taps the button of the dialog shown on top whose text is label, as a finger would, once the
+-- dialog is painted, forgetting the repaints so far.
+local function answer_dialog(t, label)
+    UIManager:forceRePaint()
+    t.repaints = {}
+    t:tapRect(dialog_button(I18n.t(label)).dimen)
+end
+
 -- Taps the chip of a continuation, by its number.
 local function tap_chip(t, plugin, index)
     t.repaints = {}
@@ -1547,8 +1578,24 @@ local function e01(t, plugin)
         tap_buttons(t, plugin, "more", "cut")
     end)
     step(function()
+        t:shot("cut_asks")
+        t:check("cut asks first, naming the variation and its moves",
+            top_widget().text == "Delete the variation 2. Bc4 (1 move)?", top_widget().text)
+        answer_dialog(t, "Cancel")
+    end)
+    step(function()
+        t:check("cancelled, nothing is deleted and the window is not repainted", last() == "c4"
+            and t:repaintsOf(layout:rects().window) == 0 and top_widget() == plugin.ui, last())
+        tap_buttons(t, plugin, "cut")
+    end)
+    step(function()
+        answer_dialog(t, "Delete")
+    end)
+    step(function()
         t:shot("cut")
         t:check("cut deletes the variation and goes back to its fork", last() == "e5", last())
+        t:check("with one repaint of the window", t:repaintsOf(layout:rects().window) == 1,
+            t:repaintsOf(layout:rects().window))
         fork_is("the fork keeps the other continuations", 2, 1)
         tap_buttons(t, plugin, "back")
         branch(t, plugin, "b1c3", "f2f4", "d1h5")
