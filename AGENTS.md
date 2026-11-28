@@ -204,12 +204,14 @@ layout:squareSize()        layout.labelSquares(flipped)
 layout:dirtyRect(previous_rects)
 layout:serialize()         layout.deserialize(table, screen)
 layout:preferences()       layout:usePreferences(table)   -- the choices kept across books
+layout:setDrawer(open)     layout:isDrawerOpen()          -- split, the buttons behind the dots
 ```
 
 - `sizes` carries design pixels defined in `ui/theme.lua`, and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip) and `spacing` (gap between the board and a row that takes the place of the strip).
 - The window shows one button row at a time, by name (`"main"`, `"size"`, the editor's). A button can open another row instead of acting (`opens`); `"back"` opens the main one; opening or closing the window goes back to the main one. To add a row, declare it in `model/layout.lua` with the button that opens it. A row can have top buttons, in the place of the move strip.
 - Buttons are laid out like a CSS flex row: if they don't fit at their size, they all shrink equally.
 - Main row, from the left: eye (while the finger is on it the window is hidden: `isHidden`), move (the only place from which a drag moves the window), flip, size, reset (trash can) and edit; on the right, backward, forward and close. Held down, the arrows go to the start and the end of the line.
+- Split, the main row is by priority (`model/split.lua`): as many buttons as fit at a comfortable size, in whole rows at the foot of the room beside the board, the arrows at the right end of the bottom row; when not all fit, the last cell has three dots (`open_drawer`) that open a drawer with the rest right above the grid, and turn into back (`close_drawer`). The other split rows show all their buttons in a grid that shrinks them.
 - A button that would do nothing comes with `enabled = false`, and `hit` treats it like the row between buttons (`{ zone = "button" }` without `button`). `hit` counts the thin window border as part of the neighboring zone; with the window closed it returns `nil`.
 
 **`model/session.lua`**

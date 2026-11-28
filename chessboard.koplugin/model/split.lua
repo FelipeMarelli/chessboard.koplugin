@@ -134,10 +134,37 @@ local function place_controls(axis, controls, px, count)
     return Rect.band(controls, controls.y, top - px.spacing), buttons
 end
 
--- Every rect of the split, as Layout:rects names them, and the side of a square. args: screen_w,
--- screen_h, px (the sizes in pixels, as Layout keeps them), text_first (the book above or on the
--- left), text (its room along the split, from Split.textLength) and count (how many buttons the
--- row shown has).
+-- The buttons by priority at the foot of the room beside the board, the drawer above them when
+-- open (rows of the same cells), and the moves over the room left above both, when a line fits.
+-- The part of controls as long, along the split, as the board with its coordinates (frame), so
+-- that what is in it lines up with the board.
+local function beside_frame(axis, controls, frame)
+    local frame_a = lengths(axis, frame.x, frame.y)
+    local framed = lengths(axis, frame.w, frame.h)
+    local _, b = lengths(axis, controls.x, controls.y)
+    local _, cross = lengths(axis, controls.w, controls.h)
+    return along(axis, frame_a, framed, b, cross)
+end
+
+local function place_by_priority(controls, px, row)
+    local grid = Split.priorityGrid(controls, px, row.count, row.navigation)
+    local rows = grid.rows + (row.drawer and grid.drawer_rows or 0)
+    local top = controls.y + controls.h - rows * grid.h
+    local buttons = Rect.band(controls, top, controls.y + controls.h)
+    local moves = Rect.band(controls, controls.y, top - px.spacing)
+    if px.notation > 0 and moves.h >= px.notation then
+        return moves, buttons, grid
+    end
+    return nil, buttons, grid
+end
+
+-- Every rect of the split, as Layout:rects names them (controls is the room beside the board, for
+-- the moves and the buttons), the side of a square, the board with its coordinates, and the grid
+-- of Split.priorityGrid when the row shown is by priority. args: screen_w, screen_h, px (the
+-- sizes in pixels, as Layout keeps them), text_first (the book above or on the left), text (its
+-- room along the split, from Split.textLength), count (how many buttons the row shown has) and,
+-- for a row by priority, navigation (how many of them step along the line) and drawer (whether
+-- the drawer of the buttons hidden is open).
 function Split.rects(args)
     local px = args.px
     local axis = Split.axis(args.screen_w, args.screen_h)
@@ -146,8 +173,158 @@ function Split.rects(args)
     local square, frame, controls = place_board(axis, rects.inner, px)
     local g, side = px.gutter, FILES * square
     rects.board = { x = frame.x + g, y = frame.y + g, w = side, h = side }
-    rects.notation, rects.buttons = place_controls(axis, controls, px, args.count)
-    return rects, square, frame
+    local grid
+    if args.navigation then
+        controls = beside_frame(axis, controls, frame)
+        rects.notation, rects.buttons, grid = place_by_priority(controls, px, args)
+    else
+        rects.notation, rects.buttons = place_controls(axis, controls, px, args.count)
+    end
+    rects.controls = controls
+    return rects, square, frame, grid
+end
+
+-- Buttons by priority ---------------------------------------------------------------------------
+--
+-- The main row while split shows as many buttons as fit at a comfortable size, the ones of most
+-- priority, in a grid at the foot of the room beside the board; when not all fit, the last cell
+-- has the three dots, which open a drawer with the others right above the grid, over the moves.
+
+-- The most of the height of its room the grid takes, unless it needs more for its least cells.
+Split.GRID_SHARE = 1 / 3
+-- The buttons, besides those that step along the line and the three dots, the grid always has
+-- room for.
+Split.LEAST_OTHERS = 2
+-- The fewest columns of the grid.
+local MIN_COLUMNS = 2
+
+-- The grid of want.count buttons with cells at most side high: columns as many as fit at the
+-- comfortable size (want.comfortable), or at side when smaller; rows as many as its share of the
+-- room holds, but never fewer than its least cells (want.least) need nor more than all the buttons
+-- do; and how many rows the drawer takes.
+local function grid_of(room, px, want, side)
+    local count = want.count
+    local columns = math.max(MIN_COLUMNS, math.floor(room.w / math.min(side, want.comfortable)))
+    local w = math.floor(room.w / columns)
+    local capped = px.split_button > 0 and w >= px.split_button
+    if capped then
+        w = px.split_button
+    end
+    local h = math.min(side, w)
+    local by_share = math.floor(Split.GRID_SHARE * room.h / h)
+    local rows = math.min(math.ceil(count / columns),
+        math.max(math.ceil(want.least / columns), by_share))
+    local cells = rows * columns
+    local hidden = cells < count and count - (cells - 1) or 0
+    local right = room.x + room.w
+    return { columns = columns, rows = rows, w = w, h = h,
+        left = capped and right - columns * w or room.x,
+        right = right, bottom = room.y + room.h, shown = hidden > 0 and cells - 1 or count,
+        hidden = hidden, drawer_rows = math.ceil(hidden / columns) }
+end
+
+-- Whether a grid leaves a line of moves above it, and the drawer, open, inside the room.
+local function grid_fits(grid, room, px)
+    local line = px.notation > 0 and px.notation + px.spacing or 0
+    return grid.rows * grid.h + line <= room.h
+        and (grid.rows + grid.drawer_rows) * grid.h <= room.h
+end
+
+-- The grid of count buttons by priority at the foot of room, navigation of them the ones that
+-- step along the line, with the sizes of px: split_cell (the comfortable side of a cell, the least
+-- before a column is dropped), split_button (the most; 0 for no limit) and split_least (the least
+-- side of a cell). Its cells are as big as fit, from the comfortable size down to the least, with
+-- room left for a line of moves and for the drawer. Returns columns, rows, the least size of a
+-- cell (w, h), the left and right edges of the grid and its bottom (left, right, bottom), how many
+-- buttons it shows (shown; the three dots are not counted) and how many it hides (hidden), and the
+-- rows of the drawer. The grid spans the width of room unless its cells are at their most; then
+-- it is at the right of room.
+function Split.priorityGrid(room, px, count, navigation)
+    local smallest = math.max(px.split_least, 1)
+    local want = { count = count, least = math.min(count, navigation + Split.LEAST_OTHERS + 1),
+        comfortable = math.max(px.split_cell, smallest) }
+    local side = math.floor(room.w / math.max(MIN_COLUMNS, math.floor(room.w / want.comfortable)))
+    local grid
+    repeat
+        grid = grid_of(room, px, want, side)
+        side = side - 1
+    until grid_fits(grid, room, px) or side < smallest
+    return grid
+end
+
+-- The cell of a grid at a column (1 on the left) and a row (1 at the bottom; the rows above the
+-- grid are the drawer's). The columns share the width of the grid: some may be a pixel wider.
+function Split.cell(grid, column, row)
+    local span = grid.right - grid.left
+    local x = grid.left + math.floor((column - 1) * span / grid.columns)
+    return { x = x, y = grid.bottom - row * grid.h,
+        w = grid.left + math.floor(column * span / grid.columns) - x, h = grid.h }
+end
+
+-- The cell number k (from 0) of the rows of a grid from first_row upwards, each row from its left,
+-- or from its right when from_right.
+local function nth_cell(grid, k, first_row, from_right)
+    local column = 1 + k % grid.columns
+    return { column = from_right and grid.columns + 1 - column or column,
+        row = first_row + math.floor(k / grid.columns) }
+end
+
+local function key_of(at)
+    return at.column .. "," .. at.row
+end
+
+-- The cells of a list, in the order they are filled, that n buttons take: those left empty are
+-- the first ones of the top row, so that its buttons are on its right, like those of the rows
+-- under it, and the hole is at the top left.
+local function right_aligned(cells, n)
+    local first = #cells
+    while first > 1 and cells[first - 1].row == cells[#cells].row do
+        first = first - 1
+    end
+    for _ = 1, #cells - n do
+        table.remove(cells, first)
+    end
+    return cells
+end
+
+-- Where each button of a grid goes, as { id, column, row } for Split.cell. ids: the buttons by
+-- priority; navigation: those of them that step along the line, from the left. Those that show
+-- are the first ids: the navigation ones at the right end of the bottom row (from there up, if
+-- the row is narrower), the others in the cells left, by priority, from the bottom row upwards and
+-- from left to right. When some are hidden, the last of the cells left has the three dots (more),
+-- and the hidden ones go in the drawer: rows of the same cells right above the grid, by priority
+-- from the row nearest it and from left to right. A row not full is the top one, of the grid or of
+-- the drawer, with its buttons on its right.
+function Split.arrange(grid, ids, navigation)
+    local at_navigation, taken = {}, {}
+    for i, id in ipairs(navigation) do
+        local at = nth_cell(grid, #navigation - i, 1, true)
+        at_navigation[id], taken[key_of(at)] = at, true
+    end
+    local free = {}
+    for k = 0, grid.rows * grid.columns - 1 do
+        local at = nth_cell(grid, k, 1)
+        if not taken[key_of(at)] then
+            free[#free + 1] = at
+        end
+    end
+    local drawer = {}
+    for k = 0, grid.drawer_rows * grid.columns - 1 do
+        drawer[#drawer + 1] = nth_cell(grid, k, grid.rows + 1)
+    end
+    local placed = { shown = {}, drawer = {} }
+    placed.more = grid.hidden > 0 and table.remove(free) or nil
+    right_aligned(free, grid.shown - #navigation)
+    right_aligned(drawer, grid.hidden)
+    for i, id in ipairs(ids) do
+        local list, cells = placed.shown, free
+        if i > grid.shown then
+            list, cells = placed.drawer, drawer
+        end
+        local at = at_navigation[id] or table.remove(cells, 1)
+        list[#list + 1] = { id = id, column = at.column, row = at.row }
+    end
+    return placed
 end
 
 -- The cells of a grid of count buttons in rect, from the top left, row by row: as many columns as

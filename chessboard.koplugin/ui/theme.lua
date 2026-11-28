@@ -30,6 +30,10 @@ Theme.SIZES = {
     split_controls = 80, -- the least room beside the board for its buttons, split
     split_button = 80, -- the biggest a button gets, split; the room left is between the board
                        -- and the buttons
+    split_cell = 60, -- the comfortable side of a button of the main row, split: the least before a
+                     -- column of them is dropped and the rest go behind the three dots (H19)
+    split_least = 39, -- the least side of a button, split, when the room is too small for the
+                      -- comfortable one (7 mm)
     lift = 6,       -- frame of the window while it is held by its move button
 }
 

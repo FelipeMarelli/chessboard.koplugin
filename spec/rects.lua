@@ -11,6 +11,22 @@ function Rects.buttonIds(layout)
     return ids
 end
 
+-- Buttons in rows, from the top, each row from the left.
+function Rects.rowsOf(buttons)
+    local sorted = { unpack(buttons) }
+    table.sort(sorted, function(a, b)
+        return a.rect.y < b.rect.y or (a.rect.y == b.rect.y and a.rect.x < b.rect.x)
+    end)
+    local rows, top = {}, nil
+    for _, button in ipairs(sorted) do
+        if button.rect.y ~= top then
+            rows[#rows + 1], top = {}, button.rect.y
+        end
+        table.insert(rows[#rows], button)
+    end
+    return rows
+end
+
 -- The point at the middle of a rect, as two numbers.
 function Rects.center(rect)
     return rect.x + math.floor(rect.w / 2), rect.y + math.floor(rect.h / 2)

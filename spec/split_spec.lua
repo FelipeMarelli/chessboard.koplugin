@@ -183,7 +183,7 @@ test("split, the moves take the room above the buttons, wherever the divider is"
     for _, size in ipairs(SCREENS) do
         local layout = split(size)
         local function check(where)
-            local moves, top = layout:rects().notation, layout:buttons()[1].rect.y
+            local moves, top = layout:rects().notation, layout:rects().buttons.y
             assert(lines_of(layout) >= 1, "no line of moves " .. where)
             eq(top - (moves.y + moves.h), layout.px.spacing, where)
             assert(button_side(layout) >= layout.px.min_square, "buttons too small " .. where)
@@ -290,8 +290,10 @@ end)
 
 test("split, the main row has the buttons of the game, QR, dark, swap and float; no eye or size",
     function()
-        eq(ids_of(split(PORTRAIT)), { "backward", "forward", "flip", "reset", "edit", "qr", "dark",
-            "swap", "float", "close" })
+        local layout = split(PORTRAIT)
+        layout:setDrawer(true)
+        eq(ids_of(layout), { "forward", "backward", "flip", "edit", "reset", "close_drawer",
+            "close", "float", "swap", "dark", "qr" })
     end)
 
 test("the more row of the floating window has the button that splits the screen", function()
@@ -343,7 +345,7 @@ test("split, a tap finds the squares, the buttons, the strip and the divider", f
         local layout = split(size)
         eq(layout:hit(center(layout:squareRect(Rules.squareFromName("e4"), false))),
             { zone = "board", square = Rules.squareFromName("e4") })
-        eq(layout:hit(center(layout:buttonRect("swap"))), { zone = "button", button = "swap" })
+        eq(layout:hit(center(layout:buttonRect("reset"))), { zone = "button", button = "reset" })
         eq(layout:hit(center(layout:buttonRect("edit"))),
             { zone = "button", button = "edit", opens = "edit" })
         eq(layout:hit(center(layout:rects().notation)), { zone = "notation" })
