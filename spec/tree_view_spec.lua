@@ -205,7 +205,7 @@ test("C9: floating, the room of the moves is the strip, one line of the current 
     layout:setOpen(true)
     local moves = layout:movesRoom()
     eq(moves, { rect = layout:rects().notation, line = layout.px.notation, rows = 1, tree = false })
-    layout:useChips(function() return { 10, 10 }, 1 end)
+    layout:setChips({ 10, 10 }, 1)
     eq(layout:movesRoom(), nil)
 end)
 
@@ -275,17 +275,15 @@ end
 
 -- The chips of the session's fork, as wide as the strip writes them, for the layout.
 local function chips_from(session)
-    return function()
-        local chips = session:chips()
-        if not chips then
-            return {}, 0
-        end
-        local widths = {}
-        for i, parts in ipairs(Notation.chips(chips.moves, chips.numbered, chips.current)) do
-            widths[i] = Notation.width(parts, Parts.pixelWidthOf(SIZES.notation, GAP))
-        end
-        return widths, chips.current
+    local chips = session:chips()
+    if not chips then
+        return {}, 0
     end
+    local widths = {}
+    for i, parts in ipairs(Notation.chips(chips.moves, chips.numbered, chips.current)) do
+        widths[i] = Notation.width(parts, Parts.pixelWidthOf(SIZES.notation, GAP))
+    end
+    return widths, chips.current
 end
 
 for _, case in ipairs({ { "in a variation", function() end },
@@ -300,7 +298,7 @@ for _, case in ipairs({ { "in a variation", function() end },
                     assert_room(layout, session, where .. "drawer ")
                     layout:setDrawer(false)
                 end
-            end, function(layout) layout:useChips(chips_from(session)) end)
+            end, function(layout) layout:setChips(chips_from(session)) end)
         end)
 end
 

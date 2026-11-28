@@ -1,5 +1,5 @@
 -- E01: where the chips of a fork go, floating and split, and which chip a tap hits
--- (Layout:useChips, Layout:chips and the chips of model/split.lua).
+-- (Layout:setChips, Layout:chips and the chips of model/split.lua).
 local Helper = require("helper")
 local Layout = require("model/layout")
 local Rects = require("rects")
@@ -40,7 +40,7 @@ local function forked(layout, count, width, current)
     for i = 1, count do
         widths[i] = width
     end
-    layout:useChips(function() return widths, current or count end)
+    layout:setChips(widths, current or count)
     return layout
 end
 
@@ -246,7 +246,7 @@ local function assert_fork(layout, where)
     for _, index in ipairs(indexes(layout)) do
         shown[index] = true
     end
-    local _, current = layout.chip_source()
+    local current = layout.fork.current
     assert(shown[current], where .. "the current chip is not shown")
     assert_chips(layout, where)
     if layout:setDrawer(true) then

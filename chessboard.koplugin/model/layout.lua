@@ -133,7 +133,7 @@ function Layout.new(args)
         chip = optional_px(sizes.chip, scale),
         chip_pad = optional_px(sizes.chip_pad, scale),
     }
-    self.chip_source = function() return {}, 0 end
+    self.fork = { needs = {}, current = 0 }
     self.open = false
     self.row = MAIN_ROW
     self.split = false
@@ -310,33 +310,6 @@ end
 -- On a fork, the continuations of the position shown show as chips to tap: split, in rows between
 -- the moves and the buttons; floating, in one row in the place of the strip of moves.
 
--- Tells the layout where to find the chips of the position shown: source() gives the width the
--- text of each one takes, in pixels, in order, and the number of the one of the current line; an
--- empty list off a fork.
-function Layout:useChips(source)
-    self.chip_source = source
-end
-
--- The least width of each chip of the position shown, its text with room on both sides, and the
--- number of the one of the current line.
-local function chip_needs(self)
-    local widths, current = self.chip_source()
-    local needs = {}
-    for i, w in ipairs(widths) do
-        needs[i] = w + 2 * self.px.chip_pad
-    end
-    return needs, current
-end
-
--- Kept rects ------------------------------------------------------------------------------------
---
--- The rects of the window are worked out once and kept, the same tables, until the state they
--- depend on changes: those who ask for them must not change them.
-
--- The state of the layout the rects depend on, besides the chips of the position shown.
-local SHAPE = { "screen_w", "screen_h", "split", "text_first", "text_share", "row", "drawer",
-    "square", "x", "y" }
-
 local function same_list(a, b)
     if #a ~= #b then
         return false
@@ -349,24 +322,50 @@ local function same_list(a, b)
     return true
 end
 
--- Whether what was kept was kept for the state the layout is in, with those chips.
-local function still_holds(self, keep, needs, current)
+-- Gives the layout the chips of the position shown: the width the text of each one takes, in
+-- pixels, in order (an empty list off a fork), and the number of the one of the current line. True
+-- when they changed.
+function Layout:setChips(widths, current)
+    local needs = {}
+    for i, w in ipairs(widths) do
+        needs[i] = w + 2 * self.px.chip_pad
+    end
+    local fork = self.fork
+    if fork.current == current and same_list(fork.needs, needs) then
+        return false
+    end
+    -- A new table, never changed after, so that the kept rects see the change (see kept).
+    self.fork = { needs = needs, current = current }
+    return true
+end
+
+-- Kept rects ------------------------------------------------------------------------------------
+--
+-- The rects of the window are worked out once and kept, the same tables, until the state they
+-- depend on changes: those who ask for them must not change them.
+
+-- The state of the layout the rects depend on: fork, the least width of each chip of the position
+-- shown and the number of the current one, is replaced, never changed, when they change.
+local SHAPE = { "screen_w", "screen_h", "split", "text_first", "text_share", "row", "drawer",
+    "square", "x", "y", "fork" }
+
+-- Whether what was kept was kept for the state the layout is in.
+local function still_holds(self, keep)
     for _, field in ipairs(SHAPE) do
         if keep.state[field] ~= self[field] then
             return false
         end
     end
-    return keep.current == current and same_list(keep.needs, needs)
+    return true
 end
 
 -- What is kept for the state the layout is in: what was kept before while it still holds, else a
--- new keep with nothing in it yet but that state and the chips. The one place where the kept rects
--- are forgotten.
+-- new keep with nothing in it yet but that state. The one place where the kept rects are
+-- forgotten.
 local function kept(self)
-    local needs, current = chip_needs(self)
     local keep = self.keep
-    if not (keep and still_holds(self, keep, needs, current)) then
-        keep = { state = {}, needs = needs, current = current }
+    if not (keep and still_holds(self, keep)) then
+        keep = { state = {} }
         for _, field in ipairs(SHAPE) do
             keep.state[field] = self[field]
         end
@@ -383,7 +382,7 @@ function Layout:splitRects()
         keep.split = { Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h,
             px = self.px, text_first = self.text_first, text = self:textLength(),
             count = #SPLIT_ROWS[self.row], navigation = navigation and #navigation,
-            drawer = self.drawer, chips = keep.needs, current = keep.current } }
+            drawer = self.drawer, chips = self.fork.needs, current = self.fork.current } }
     end
     return unpack(keep.split, 1, 5)
 end
@@ -583,7 +582,7 @@ local function split_rects(self)
 end
 
 -- The rects of the floating window.
-local function floating_rects(self, needs)
+local function floating_rects(self)
     local p = self.px
     local w, h = self:windowSize()
     local side = FILES * self.square
@@ -598,7 +597,7 @@ local function floating_rects(self, needs)
     }
     if n > 0 and not self:isOneRow() then
         local strip = { x = left, y = top + framed, w = framed, h = n }
-        local forked = #needs > 0 and not ROWS[self.row].upper
+        local forked = #self.fork.needs > 0 and not ROWS[self.row].upper
         rects[forked and "chips" or "notation"] = strip
     end
     add_gutters(rects, { x = left, y = top, w = framed, h = framed }, g)
@@ -614,7 +613,7 @@ end
 function Layout:rects()
     local keep = kept(self)
     if not keep.rects then
-        keep.rects = self.split and split_rects(self) or floating_rects(self, keep.needs)
+        keep.rects = self.split and split_rects(self) or floating_rects(self)
     end
     return keep.rects
 end
@@ -747,8 +746,8 @@ function Layout:chips()
     if not block then
         return {}
     end
-    local keep = kept(self)
-    return Chips.place(Chips.fit(keep.needs, block.w, 1, keep.current), block)
+    local fork = self.fork
+    return Chips.place(Chips.fit(fork.needs, block.w, 1, fork.current), block)
 end
 
 -- The column and row on screen (0 to 7, from the top left) of a square.

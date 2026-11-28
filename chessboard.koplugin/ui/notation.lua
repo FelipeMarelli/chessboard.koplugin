@@ -179,7 +179,7 @@ end
 -- The text of each chip of a fork is its move written as on the strip, in letters as big.
 
 -- How wide the text of each chip of a fork is (chips as session:chips gives them, nil off a
--- fork), and the number of the one of the current line: what Layout:useChips asks for.
+-- fork), and the number of the one of the current line: what Layout:setChips takes.
 function Strip.chipWidths(chips)
     if not chips then
         return {}, 0
