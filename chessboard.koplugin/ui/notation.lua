@@ -123,15 +123,28 @@ local function line_sizes()
     return sizes_of(Theme.px(Theme.SIZES.notation))
 end
 
--- The lines of moves the session gives for the room of the moves (room as layout:movesRoom gives
--- it; see session:notationLines), measured as they are painted; and the sizes and the measure of
--- their parts.
-function Strip.lines(room, session)
+-- The sizes of the parts on the room of the moves (room as layout:movesRoom gives it), their
+-- measure, and the room as the session takes it (see session:notationLines).
+local function measured(room)
     local sizes = sizes_of(room.line)
-    local width_of = measurer(sizes)
-    local lines = session:notationLines(width_of, { width = room.rect.w - 2 * sizes.pad,
-        rows = room.rows, indent = sizes.indent, tree = room.tree, bar = sizes.bar })
-    return lines, sizes, width_of
+    return sizes, measurer(sizes), { width = room.rect.w - 2 * sizes.pad, rows = room.rows,
+        indent = sizes.indent, tree = room.tree, bar = sizes.bar }
+end
+
+-- Settles the lines of the room of the moves after a change, before the window is painted (see
+-- session:settleLines). Nothing to do when the window has no room of the moves (room nil).
+function Strip.settle(room, session)
+    if room then
+        local _, width_of, moves = measured(room)
+        session:settleLines(width_of, moves)
+    end
+end
+
+-- The lines of moves the session gives for the room of the moves, measured as they are painted
+-- (see session:notationLines); and the sizes and the measure of their parts.
+function Strip.lines(room, session)
+    local sizes, width_of, moves = measured(room)
+    return session:notationLines(width_of, moves), sizes, width_of
 end
 
 -- Paints the bars of a line of the tree on its row, from left, as high as the row so that those

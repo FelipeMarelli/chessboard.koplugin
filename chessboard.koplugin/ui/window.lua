@@ -35,12 +35,14 @@ function Window:fitReader(forced)
     self.area:fit(self.layout:readerRect(), forced)
 end
 
--- Asks for one repaint of a region of the screen; the page under it is painted again first.
+-- Asks for one repaint of a region of the screen; the page under it is painted again first. What
+-- the room of the moves shows is settled first, as painting changes nothing.
 --
 -- A plain "ui" refresh does not flash, but on e-ink it leaves a ghost of the text the window
 -- covers, most visible on the gray squares. When the window covers new text (opening, growing) it
 -- uses "flashui": the region flashes once and the ghost goes. Uncovering text is clean without it.
 function Window:refresh(rect, covers_text)
+    Strip.settle(self.layout:movesRoom(), self.session)
     UIManager:setDirty(self.view.dialog, covers_text and "flashui" or "ui", Geom:new(rect))
 end
 
