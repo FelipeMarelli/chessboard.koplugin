@@ -56,16 +56,19 @@ end)
 
 -- 3. Playing in the middle ---------------------------------------------------------------------
 
-test("C3: another move in the middle replaces everything that followed", function()
-    local game = Games.of(nil, "e2e4", "e7e5", "g1f3", "b8c6")
-    game:back(); game:back()
-    play(game, "f1c4")
-    eq(game:canForward(), false)
-    eq(game:serialize().moves, { "e2e4", "e7e5", "f1c4" })
-    game:toStart()
-    eq(game:toEnd(), true)
-    eq(Rules.squareName(game:lastMove().move.to), "c4")
-end)
+-- E01 changed this: another move in the middle used to replace everything that followed.
+test("C3, E01: another move in the middle keeps what followed, and becomes the current line",
+    function()
+        local game = Games.of(nil, "e2e4", "e7e5", "g1f3", "b8c6")
+        game:back(); game:back()
+        play(game, "f1c4")
+        eq(game:canForward(), false)
+        eq(game:serialize().moves, { "e2e4", "e7e5", "g1f3", "b8c6" })
+        eq(game:line().moves, { "e2e4", "e7e5", "f1c4" })
+        game:toStart()
+        eq(game:toEnd(), true)
+        eq(Rules.squareName(game:lastMove().move.to), "c4")
+    end)
 
 test("C3: the same move as the one already there only moves the cursor", function()
     local game = Games.of(nil, "e2e4", "e7e5", "g1f3", "b8c6")
@@ -80,7 +83,7 @@ test("C3: the same squares with another promotion is another move", function()
     local game = Games.of("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7a8q", "e8d7")
     game:toStart()
     play(game, "a7a8n")
-    eq(game:serialize().moves, { "a7a8n" })
+    eq(game:line().moves, { "a7a8n" })
 end)
 
 -- 4. Navigation --------------------------------------------------------------------------------
