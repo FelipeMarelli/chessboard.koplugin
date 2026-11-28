@@ -2,21 +2,13 @@
 local Games = require("games")
 local Helper = require("helper")
 local Notation = require("model/notation")
+local Parts = require("parts")
 local eq, test = Helper.eq, Helper.test
+local show, width_of = Parts.show, Parts.widthOf
 
 -- The last moves of a game played from a FEN (the usual start when nil), in coordinate notation.
 local function moves_of(fen, ...)
     return Games.of(fen, ...):recentMoves(100)
-end
-
--- Parts as one text: a figurine as its letter in brackets, a gap as a space.
-local function show(parts)
-    local out = {}
-    for _, part in ipairs(parts) do
-        out[#out + 1] = part.kind == "text" and part.text
-            or part.kind == "figurine" and "[" .. part.piece .. "]" or " "
-    end
-    return table.concat(out)
 end
 
 local function written(numbered, fen, ...)
@@ -57,14 +49,6 @@ test("C5: no moves, no parts", function()
     eq(Notation.fit({}, true, function() return 1 end, 100), {})
 end)
 
--- Each character of a text 1 wide, a figurine 2 and a gap 1.
-local function width_of(part)
-    if part.kind == "text" then
-        return #part.text:gsub("[\128-\191]", "") -- UTF-8 continuation bytes are no character
-    end
-    return part.kind == "figurine" and 2 or 1
-end
-
 test("C1: only the most recent moves that fit", function()
     local moves = moves_of(nil, "e2e4", "e7e5", "g1f3", "b8c6")
     -- "1.e4 e5 2.[N]f3 [N]c6" is 4 + 1 + 2 + 1 + 2 + 2 + 2 + 1 + 2 + 2 = 19 wide.
@@ -77,13 +61,7 @@ end)
 
 -- The parts of the current move, as one text.
 local function current_of(parts)
-    local marked = {}
-    for _, part in ipairs(parts) do
-        if part.current then
-            marked[#marked + 1] = part
-        end
-    end
-    return show(marked)
+    return Parts.showWith(parts, "current")
 end
 
 test("C1: the move that led to the position shown is marked", function()
@@ -160,4 +138,43 @@ test("E01 C4: each chip of a fork written as the first move shown, the current o
 test("E01: the width of some parts is that of each one, side by side", function()
     eq(Notation.width(Notation.parts(moves_of(nil, "g1f3"), true), width_of), 6)
     eq(Notation.width({}, width_of), 0)
+end)
+
+-- E01b ---------------------------------------------------------------------------------------------
+
+-- Moves of a game with fields added to some of them, by their number: fields[2] = { marked = true }.
+local function with_fields(moves, fields)
+    for i, add in pairs(fields) do
+        for key, value in pairs(add) do
+            moves[i][key] = value
+        end
+    end
+    return moves
+end
+
+test("E01b C7: a mark after a move with alternatives, a parenthesis and the number before one"
+    .. " that starts the variation shown", function()
+        local moves = with_fields(moves_of(nil, "e2e4", "c7c5", "g1f3"),
+            { [2] = { marked = true, opens = true } })
+        local parts = Notation.parts(moves, true, 2)
+        eq(show(parts), "1.e4 (1…c5° 2.[N]f3")
+        eq(parts[3], { kind = "open", current = true })
+        eq(parts[5], { kind = "mark", current = true })
+        eq(show(Notation.parts({ moves[2] }, true)), "(1…c5°")
+    end)
+
+test("E01b C7: a parenthesis and a mark go with their move, never alone at the end of a line",
+    function()
+        local moves = with_fields(moves_of(nil, "e2e4", "c7c5", "g1f3"),
+            { [2] = { marked = true, opens = true } })
+        -- "1.e4 (1…c5°" is 11 wide.
+        eq(show(Notation.fit(moves, true, width_of, 11, 2)), "1.e4 (1…c5°")
+        eq(show(Notation.fit(moves, true, width_of, 10, 2)), "(1…c5°")
+        local lines = Notation.wrap(Notation.parts(moves, true), width_of, 6)
+        eq({ show(lines[1]), show(lines[2]), show(lines[3]) }, { "1.e4", "(1…c5°", "2.[N]f3" })
+    end)
+
+test("E01b C3: the parts of a move off the current line carry off_line", function()
+    local moves = with_fields(moves_of(nil, "e2e4", "e7e5"), { [2] = { off_line = true } })
+    eq(Parts.showWith(Notation.parts(moves, true), "off_line"), "e5")
 end)

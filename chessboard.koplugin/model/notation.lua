@@ -2,16 +2,23 @@
 -- texts, figurines in place of the piece letters, and gaps between moves. Figurines are always
 -- White's pieces, whichever side moved, as in most books.
 --
--- A move is what game:lastMove() gives. numbered: whether to write move numbers, which only mean
--- something when the game started from the usual position.
+-- A move is what game:lastMove() gives, and may carry: off_line, its parts carry off_line = true
+-- too, to draw them lighter; marked, it has alternatives, and a mark part follows it; opens, it
+-- starts the variation the position shown is in, and an open part goes before it. numbered:
+-- whether to write move numbers, which only mean something when the game started from the usual
+-- position.
 local Notation = {}
 
 local ELLIPSIS = "…"
 
 -- The parts of one move. A move of White carries its number; one of Black only when it is the
--- first one shown.
+-- first one shown or opens a variation, as in a book. An open part goes before it all, a mark
+-- part after it all (see above).
 local function parts_of(move, numbered, first)
     local list = {}
+    if move.opens then
+        list[1] = { kind = "open" }
+    end
     local function text(t)
         local last = list[#list]
         if last and last.kind == "text" then
@@ -26,7 +33,7 @@ local function parts_of(move, numbered, first)
     local san = move.san
     if numbered and move.color == "w" then
         text(move.number .. ".")
-    elseif numbered and first then
+    elseif numbered and (first or move.opens) then
         text(move.number .. ELLIPSIS)
     end
     if san.piece then
@@ -40,11 +47,18 @@ local function parts_of(move, numbered, first)
     if san.suffix ~= "" then
         text(san.suffix)
     end
+    if move.marked then
+        list[#list + 1] = { kind = "mark" }
+    end
+    for _, part in ipairs(list) do
+        part.off_line = move.off_line
+    end
     return list
 end
 
 -- The parts of some moves, in order, with a gap between one move and the next:
--- { { kind = "text", text = "30." }, { kind = "figurine", piece = "B" }, { kind = "gap" }, ... }
+-- { { kind = "text", text = "30." }, { kind = "figurine", piece = "B" }, { kind = "gap" }, ... },
+-- and the mark and open parts of the moves that carry them.
 -- The parts of the move at index current, if any, carry current = true.
 function Notation.parts(moves, numbered, current)
     local list = {}
@@ -101,7 +115,7 @@ end
 
 -- Parts cut into lines no wider than room, between moves: a move goes on the line before when it
 -- fits there after its gap, and else starts a line, alone if it is wider than room.
-local function wrap(parts, width_of, room)
+function Notation.wrap(parts, width_of, room)
     local groups, gaps = by_move(parts)
     local lines, used = {}, 0
     for i, group in ipairs(groups) do
@@ -125,7 +139,7 @@ end
 -- Whether the moves from first to last take no more than rows lines of room.
 local function fits(moves, numbered, current, width_of, room, rows, first, last)
     local parts = parts_between(moves, numbered, current, first, last)
-    return #wrap(parts, width_of, room) <= rows
+    return #Notation.wrap(parts, width_of, room) <= rows
 end
 
 -- The earliest move from which the moves up to last fit in rows lines of room; last itself when
@@ -149,7 +163,8 @@ function Notation.lines(moves, numbered, width_of, room, rows, current)
     for last = #moves, anchor, -1 do
         local first = first_fitting(moves, numbered, current, width_of, room, rows, last)
         if first <= anchor or last == anchor then
-            return wrap(parts_between(moves, numbered, current, first, last), width_of, room)
+            return Notation.wrap(parts_between(moves, numbered, current, first, last), width_of,
+                room)
         end
     end
     return {}
