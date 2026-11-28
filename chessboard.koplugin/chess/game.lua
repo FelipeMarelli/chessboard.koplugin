@@ -286,6 +286,44 @@ function Game:nextMoves(count)
     return list
 end
 
+-- The nodes of the current line: those from the start to the cursor and those after it, along the
+-- continuation last walked from each position, as a set.
+local function current_line(self)
+    local set = {}
+    local node = self.cursor
+    while node do
+        set[node] = true
+        node = node.parent
+    end
+    node = next_of(self.cursor)
+    while node do
+        set[node] = true
+        node = next_of(node)
+    end
+    return set
+end
+
+-- The whole tree of moves, to read: the continuations of the start position, the main one first
+-- and the others in the order they were played; each one as lastMove gives it, with on_line when
+-- it is on the current line, current when it led to the position shown, and continuations, those
+-- of the position after it in the same form. Built without recursion, for lines of any length.
+function Game:tree()
+    local line, tree = current_line(self), {}
+    local pending = { { self.root, tree } }
+    while #pending > 0 do
+        local node, list = unpack(table.remove(pending))
+        for i, child in ipairs(node.children) do
+            local move = move_of(child)
+            move.on_line = line[child]
+            move.current = child == self.cursor or nil
+            move.continuations = {}
+            list[i] = move
+            pending[#pending + 1] = { child, move.continuations }
+        end
+    end
+    return tree
+end
+
 -- The FEN of the position the game started from.
 function Game:startFen()
     return Rules.toFen(self.root.position)

@@ -24,4 +24,27 @@ function Games.of(fen, ...)
     return Games.play(assert(Game.new(fen)), ...)
 end
 
+-- Steps a game back some moves; returns the game.
+function Games.back(game, count)
+    for _ = 1, count do
+        assert(game:back())
+    end
+    return game
+end
+
+-- The Chigorin Ruy Lopez up to 10...c5, in coordinate notation.
+Games.CHIGORIN = { "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7",
+    "f1e1", "b7b5", "a4b3", "d7d6", "c2c3", "e8g8", "h2h3", "c6a5", "b3c2", "c7c5" }
+
+-- The game of the example of E01b, from 11. d4 on (the position after 10...c5 as its FEN): 11. d4
+-- Qc7 12. Nbd2 cxd4 13. cxd4 Nc6 14. Nb3 a5, with 12. d5 Nc4 13. a4 (13. b3 Nb6) and 12. a4 Bd7
+-- played after it, in that order; the position shown is the one after 12...Bd7.
+function Games.notes()
+    local start = Rules.toFen(Games.of(nil, unpack(Games.CHIGORIN)):position())
+    local game = Games.of(start, "d2d4", "d8c7", "b1d2", "c5d4", "c3d4", "a5c6", "d2b3", "a6a5")
+    Games.play(Games.back(game, 6), "d4d5", "a5c4", "a2a4")
+    Games.play(Games.back(game, 1), "b2b3", "c4b6")
+    return Games.play(Games.back(game, 4), "a2a4", "c8d7")
+end
+
 return Games

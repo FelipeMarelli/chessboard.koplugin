@@ -1,4 +1,5 @@
--- E01: variations in chess/game.lua: the tree, the current line, the forks and the saved form.
+-- E01: variations in chess/game.lua: the tree, the current line, the forks and the saved form;
+-- E01b: the whole tree, to read.
 local Game = require("chess/game")
 local Games = require("games")
 local Helper = require("helper")
@@ -329,4 +330,39 @@ test("C10: variations that cannot be read give nil and a message", function()
         local ok, game, err = pcall(Game.deserialize, data)
         eq(ok, true, "case " .. i); eq(game, nil, "case " .. i); eq(type(err), "string")
     end
+end)
+
+-- E01b: the whole tree, to read ---------------------------------------------------------------
+
+test("the tree of a game: every move, the main continuation first, the current line marked",
+    function()
+        local tree = Games.notes():tree()
+        eq(#tree, 1)
+        local qc7 = tree[1].continuations[1]
+        eq({ qc7.number, qc7.color, qc7.san.text }, { 11, "b", "c7" })
+        local after = qc7.continuations
+        eq({ after[1].san.text, after[2].san.text, after[3].san.text }, { "bd2", "d5", "a4" })
+        eq({ tree[1].on_line, qc7.on_line, after[1].on_line, after[3].on_line },
+            { true, true, nil, true })
+        eq({ after[3].current, after[3].continuations[1].current }, { nil, true })
+        eq(after[3].continuations[1].continuations, {})
+    end)
+
+test("the tree of a game at its start, and of a game with no moves", function()
+    local game = Games.back(Games.of(nil, "e2e4", "e7e5"), 2)
+    local tree = game:tree()
+    eq({ tree[1].on_line, tree[1].current, tree[1].continuations[1].on_line }, { true, nil, true })
+    eq(Games.of(nil):tree(), {})
+end)
+
+test("the tree of a game deeper than a stack of calls", function()
+    local game = Games.of(nil)
+    for _ = 1, 300 do
+        Games.play(game, "g1f3", "g8f6", "f3g1", "f6g8")
+    end
+    local depth, list = 0, game:tree()
+    while list[1] do
+        depth, list = depth + 1, list[1].continuations
+    end
+    eq(depth, 1200)
 end)
