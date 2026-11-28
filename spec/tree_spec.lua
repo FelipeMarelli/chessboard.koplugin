@@ -229,17 +229,18 @@ local function strip_of(game)
     return show(Notation.parts(line, true)), current
 end
 
-test("C7: a mark after each move with alternatives, a parenthesis before the variation shown",
+test("C7: a mark after each move with alternatives, a parenthesis before the variation shown and"
+    .. " no mark after its first move",
     function()
         local game = Games.notes()
-        eq({ strip_of(game) }, { "11.d4 [Q]c7 (12.a4° [B]d7", 4 })
+        eq({ strip_of(game) }, { "11.d4 [Q]c7 (12.a4 [B]d7", 4 })
         Games.back(game, 2)
         game:enter(2)
         game:forward()
         game:enter(2)
-        eq({ strip_of(game) }, { "11.d4 [Q]c7 12.d5° [N]c4 (13.b3° [N]b6", 5 })
+        eq({ strip_of(game) }, { "11.d4 [Q]c7 12.d5° [N]c4 (13.b3 [N]b6", 5 })
         game:back()
-        eq({ strip_of(game) }, { "11.d4 [Q]c7 (12.d5° [N]c4 13.b3° [N]b6", 4 })
+        eq({ strip_of(game) }, { "11.d4 [Q]c7 (12.d5 [N]c4 13.b3° [N]b6", 4 })
     end)
 
 test("C7: in a variation inside another, the parenthesis goes before the closest one", function()
@@ -251,7 +252,7 @@ test("C7: in a variation inside another, the parenthesis goes before the closest
     game:forward()
     eq(select(2, strip_of(game)), 6)
     Games.back(game, 3)
-    eq({ strip_of(game) }, { "11.d4 [Q]c7 (12.d5° [N]c4 13.b3° [N]b6", 3 })
+    eq({ strip_of(game) }, { "11.d4 [Q]c7 (12.d5 [N]c4 13.b3° [N]b6", 3 })
 end)
 
 test("C7: on the main line, no parenthesis; at the start, none either", function()

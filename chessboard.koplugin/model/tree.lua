@@ -176,11 +176,11 @@ function Tree.window(count, current, rows, first)
     return math.max(least, math.min(math.max(least, most), first or 1))
 end
 
--- The current line of a tree as the strip under the board writes it: its moves, with marked on
--- each one that has alternatives and opens on the first move of the variation the position shown
--- is in (the closest move behind it, or the one that led to it, that is not the main
--- continuation of its position); and the number of the move that led to the position shown (0 at
--- the start).
+-- The current line of a tree as the strip under the board writes it: its moves, with opens on the
+-- first move of the variation the position shown is in (the closest move behind it, or the one
+-- that led to it, that is not the main continuation of its position) and marked on every other
+-- one that has alternatives, as the parenthesis already says so; and the number of the move that
+-- led to the position shown (0 at the start).
 function Tree.currentLine(moves)
     local line, current, starts = {}, 0, {}
     local list = moves
@@ -202,7 +202,7 @@ function Tree.currentLine(moves)
     end
     for i = current, 1, -1 do
         if starts[i] then
-            line[i].opens = true
+            line[i].opens, line[i].marked = true, nil
             break
         end
     end

@@ -87,7 +87,7 @@ test("C1, C9: split, the tree of moves; floating, the current line with its mark
     local session = Session.new(Games.notes())
     eq(drawn(session, room(14, 6, true)), { "0:d4 [Q]c7 [N]bd2", "2:d5 [N]c4 a4", "4:b3 [N]b6",
         "2:a4 [B]d7", "0:cxd4 cxd4 [N]c6", "0:[N]b3 a5" })
-    eq(drawn(session, room(40, 1, false)), { "0:d4 [Q]c7 (a4° [B]d7" })
+    eq(drawn(session, room(40, 1, false)), { "0:d4 [Q]c7 (a4 [B]d7" })
 end)
 
 test("C4: the lines around the current one, which stay while it is among them", function()
