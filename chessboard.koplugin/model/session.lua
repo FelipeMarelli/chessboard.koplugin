@@ -78,6 +78,14 @@ local function forget_choice(self)
     self.pending = nil
 end
 
+-- A new game started: the tree shown in the room of the moves starts again from its first line.
+-- first_line, the first line of the tree shown, is kept across positions so that the lines do not
+-- jump while the current one stays among them (see settleLines); it is forgotten only here, on a
+-- reset and when the game starts from an edited position, and is nil in a new session.
+local function started(self)
+    self.first_line = nil
+end
+
 -- After the position shown changed: drops the selection and a pending promotion, and shows the
 -- chips of a fork or not, by how it was reached. Going on (forward, playing a move, a chip, the
 -- fork button, a cut) shows them; going back does not, so that stepping back along the line does
@@ -239,6 +247,7 @@ function Session:finishEdit()
     if position then
         assert(self.game:reset(Rules.toFen(position)))
         self.chips_shown = false
+        started(self)
     end
     return true
 end
@@ -322,6 +331,7 @@ function Session:reset()
     end
     assert(self.game:reset())
     moved(self, false)
+    started(self)
     return true
 end
 
@@ -509,40 +519,63 @@ local function edit_view(self)
     }
 end
 
--- The lines of moves the room of the moves shows, worked out once for the position shown and the
--- room (see kept), each { indent, parts, bars } as model/tree.lua gives them: in room.rows lines
--- room.width wide, parts as wide as width_of says. With room.tree, the tree of moves, indented by
--- room.indent a depth, with the bars of its variations room.bar = { width, gap } (see Tree.lines),
--- in whole lines around the one with the current move:
--- those shown before while it stays among them (see Tree.window). Else, and for a game with no
--- variations, the moves of the current line that fit (see Notation.lines). None while editing.
-function Session:notationLines(width_of, room)
-    if self.editor then
-        return {}
-    end
-    local now = kept(self)
+-- What tells one room of the moves from another, for the lines kept for it.
+local function room_key(room)
     local bar = room.bar or {}
-    local key = table.concat({ room.width, room.rows, room.indent or 0, tostring(room.tree),
+    return table.concat({ room.width, room.rows, room.indent or 0, tostring(room.tree),
         bar.width or 0, bar.gap or 0 }, ",")
-    local drawn = now.lines
-    if drawn and drawn.key == key and drawn.width_of == width_of then
-        return drawn.list
-    end
+end
+
+-- The lines of moves a room of the moves shows (see Session:notationLines), and the first line of
+-- the tree shown when it shows the tree, from first, the one shown before (see Tree.window).
+local function lines_for(self, width_of, room, first)
     local list, moves = {}, tree_of(self)
     if room.tree and Tree.hasVariations(moves) then
         local all, current = Tree.lines(moves, is_numbered(self.game), width_of, room.width,
             room.indent, room.bar)
-        self.first_line = Tree.window(#all, current, room.rows, self.first_line)
-        list = { unpack(all, self.first_line, self.first_line + room.rows - 1) }
-    else
-        local notation = notation_of(self)
-        for i, parts in ipairs(Notation.lines(notation.moves, notation.numbered, width_of,
-                room.width, room.rows, notation.current)) do
-            list[i] = { indent = 0, parts = parts, bars = {} }
-        end
+        first = Tree.window(#all, current, room.rows, first)
+        return { unpack(all, first, first + room.rows - 1) }, first
     end
-    now.lines = { key = key, width_of = width_of, list = list }
+    local notation = notation_of(self)
+    for i, parts in ipairs(Notation.lines(notation.moves, notation.numbered, width_of,
+            room.width, room.rows, notation.current)) do
+        list[i] = { indent = 0, parts = parts, bars = {} }
+    end
+    return list, first
+end
+
+-- Settles the lines of moves a room of the moves shows after a change (see
+-- Session:notationLines): the first line of the tree shown moves only when the current one would
+-- leave the lines shown, and the lines are kept for the position shown and the room until either
+-- changes. Called when something changed, before the window is painted; returns the lines.
+function Session:settleLines(width_of, room)
+    if self.editor then
+        return {}
+    end
+    local list, first = lines_for(self, width_of, room, self.first_line)
+    self.first_line = first
+    kept(self).lines = { key = room_key(room), width_of = width_of, list = list }
     return list
+end
+
+-- The lines of moves the room of the moves shows, each { indent, parts, bars } as model/tree.lua
+-- gives them: in room.rows lines room.width wide, parts as wide as width_of says. With room.tree,
+-- the tree of moves, indented by room.indent a depth, with the bars of its variations room.bar =
+-- { width, gap } (see Tree.lines), in whole lines around the one with the current move: those
+-- shown before while it stays among them (see Tree.window). Else, and for a game with no
+-- variations, the moves of the current line that fit (see Notation.lines). None while editing.
+-- It changes nothing, to be called while painting: the lines settled for the position shown and
+-- the room (see settleLines), or else worked out from the first line settled last.
+function Session:notationLines(width_of, room)
+    if self.editor then
+        return {}
+    end
+    local now = self.kept
+    local settled = now and now.position == self.game:position() and now.lines
+    if settled and settled.key == room_key(room) and settled.width_of == width_of then
+        return settled.list
+    end
+    return (lines_for(self, width_of, room, self.first_line))
 end
 
 -- What there is to draw: each square with its piece, its marks and whether it is a light one,

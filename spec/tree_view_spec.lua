@@ -1,4 +1,5 @@
--- E01b: what the room of the moves shows (session:notationLines, layout:movesRoom): the tree of
+-- E01b: what the room of the moves shows (session:settleLines, session:notationLines,
+-- layout:movesRoom): the tree of
 -- moves split, the current line with marks floating, and the same as before with no variations;
 -- wherever the room is.
 local Games = require("games")
@@ -24,8 +25,10 @@ local function room(width, rows, tree)
     return { width = width, rows = rows, indent = 2, tree = tree }
 end
 
--- The lines a session draws in a room, as "indent:text" each.
+-- The lines a session draws in a room after the last change, as "indent:text" each: settled, as
+-- the window does before it asks for a repaint, then read, as painting does.
 local function drawn(session, where)
+    session:settleLines(width_of, where)
     local list = {}
     for i, line in ipairs(session:notationLines(width_of, where)) do
         list[i] = line.indent .. ":" .. show(line.parts)
@@ -134,13 +137,59 @@ end)
 test("C9: the lines are worked out once for a position and a room, again when either changes",
     function()
         local session = Session.new(Games.notes())
-        local lines = session:notationLines(width_of, room(20, 6, true))
+        local lines = session:settleLines(width_of, room(20, 6, true))
         eq(session:notationLines(width_of, room(20, 6, true)) == lines, true)
         eq(session:notationLines(width_of, room(22, 6, true)) == lines, false)
-        lines = session:notationLines(width_of, room(20, 6, true))
         session:navigate("back")
         eq(session:notationLines(width_of, room(20, 6, true)) == lines, false)
     end)
+
+-- Steps into the nested variation of the example, the lines of a room four lines high settled
+-- after each step; peek is called after each one too, before settling.
+local function into_nested(peek)
+    local session = Session.new(Games.notes())
+    local where = room(14, 4, true)
+    local shown = {}
+    local function settle()
+        peek(session)
+        shown[#shown + 1] = table.concat(drawn(session, where), " / ")
+    end
+    settle()
+    for _, step in ipairs({ "back", "back", 2, "forward", 2, "forward", "back", "start" }) do
+        if type(step) == "number" then
+            session:chooseContinuation(step)
+        else
+            session:navigate(step)
+        end
+        settle()
+    end
+    return shown
+end
+
+test("C4: reading the lines, as painting does, changes nothing: twice, before settling or in"
+    .. " another room", function()
+        local function read_twice(session)
+            for _, where in ipairs({ room(14, 1, true), room(14, 4, true), room(30, 2, true) }) do
+                session:notationLines(width_of, where)
+                session:notationLines(width_of, where)
+            end
+        end
+        eq(into_nested(read_twice), into_nested(function() end))
+    end)
+
+test("C4: a new game shows its tree from its start, not from where the last one was", function()
+    local where = room(30, 3, true)
+    local session = Session.new(Games.notes(true))
+    local fresh = drawn(session, where)
+    session:navigate("back")
+    session:navigate("back")
+    session:chooseContinuation(1)
+    session:navigate("forward")
+    assert(drawn(session, where)[1] ~= fresh[1], "the lines did not move")
+    session:reset()
+    Games.notes(true, session.game)
+    eq(drawn(session, where), fresh)
+end)
 
 test("C9: while editing, no lines", function()
     local session = Session.new(Games.notes())

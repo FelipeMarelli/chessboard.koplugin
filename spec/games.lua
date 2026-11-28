@@ -39,10 +39,11 @@ Games.CHIGORIN = { "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6
 -- The game of the example of E01b, from 11. d4 on: 11. d4 Qc7 12. Nbd2 cxd4 13. cxd4 Nc6 14. Nb3
 -- a5, with 12. d5 Nc4 13. a4 (13. b3 Nb6) and 12. a4 Bd7 played after it, in that order; the
 -- position shown is the one after 12...Bd7. It starts from the position after 10...c5 as its FEN,
--- or, from_start, from the usual start with the Chigorin played up to there.
-function Games.notes(from_start)
-    local chigorin = Games.of(nil, unpack(Games.CHIGORIN))
-    local game = from_start and chigorin or Games.of(Rules.toFen(chigorin:position()))
+-- or, from_start, from the usual start with the Chigorin played up to there, on game when given
+-- (at the usual start).
+function Games.notes(from_start, game)
+    local chigorin = Games.play(game or assert(Game.new()), unpack(Games.CHIGORIN))
+    game = from_start and chigorin or Games.of(Rules.toFen(chigorin:position()))
     Games.play(game, "d2d4", "d8c7", "b1d2", "c5d4", "c3d4", "a5c6", "d2b3", "a6a5")
     Games.play(Games.back(game, 6), "d4d5", "a5c4", "a2a4")
     Games.play(Games.back(game, 1), "b2b3", "c4b6")
