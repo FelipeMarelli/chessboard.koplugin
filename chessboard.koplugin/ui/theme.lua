@@ -121,14 +121,24 @@ Theme.STATUS = {
     text_share = 0.8,
 }
 
--- The strip with the last moves. text_share: text height as a share of the strip;
--- gap (between moves) and pad (at the ends).
+-- The strip with the last moves, and the tree of moves beside the board while split. text_share:
+-- text height as a share of the strip; gap (between moves), pad (at the ends) and indent (a step
+-- in for each depth of a variation, made smaller in a narrow room) in design pixels. off_line: the
+-- gray of the moves off the current line, a tone lighter than color and still easy to read on 16
+-- grays (not yet tried on the Kindle), and of the marks of the strip: a ring after a move with
+-- alternatives, mark_radius a share of the text high, mark_stroke thick and mark_gap after the
+-- move, and the parenthesis before the variation shown.
 Theme.NOTATION = {
     background = Theme.GRAY.surface,
     color = gray(0x00),
+    off_line = gray(0x66),
     text_share = 0.6,
     gap = 9,
     pad = 6,
+    indent = 12,
+    mark_radius = 0.16,
+    mark_stroke = 1,
+    mark_gap = 2,
 }
 
 -- Coordinate labels. share: text height as a share of the square; gutter_share: as a share of
@@ -164,7 +174,7 @@ local DARK = {
     MARK = { selected = gray(0x00), target = gray(0x22), capture = gray(0x22),
         check = gray(0x44) },
     STATUS = { color = gray(0xFF) },
-    NOTATION = { background = gray(0x44), color = gray(0xFF) },
+    NOTATION = { background = gray(0x44), color = gray(0xFF), off_line = gray(0xBB) },
     LABEL = { on_gutter = gray(0xFF), on_light = gray(0x44), on_dark = gray(0xFF) },
 }
 

@@ -489,7 +489,7 @@ function Window:paintTo(bb)
         -- While editing, the strip holds the upper buttons of the edit row.
         Kit.fill(bb, strip, Theme.BUTTON.tray)
     elseif strip then
-        Strip.paint(bb, strip, view.notation)
+        Strip.paint(bb, self.layout:movesRoom(), self.session)
     end
     paint_chips(bb, self.layout:chips(), view)
     local pressed = self.layout:pressedButton()

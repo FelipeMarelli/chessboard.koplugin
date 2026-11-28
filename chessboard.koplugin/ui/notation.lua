@@ -1,6 +1,7 @@
--- Paints the strip under the board with the moves of the line, as model/notation.lua writes them,
--- the one that led to the position shown in bold, with the chess characters of the font as
--- figurines (KOReader finds them in FreeSerif, one of its fallback fonts).
+-- Paints the room of the moves with the lines model/session.lua gives for it, made of the parts
+-- of model/notation.lua: the move that led to the position shown in bold, the moves off the
+-- current line lighter, with the chess characters of the font as figurines (KOReader finds them in
+-- FreeSerif, one of its fallback fonts).
 local Kit = require("ui/kit")
 local Notation = require("model/notation")
 local Rect = require("model/rect")
@@ -11,27 +12,49 @@ local Strip = {}
 -- White's pieces, whichever side moved.
 local FIGURINE = { K = "\u{2654}", Q = "\u{2655}", R = "\u{2656}", B = "\u{2657}", N = "\u{2658}" }
 
--- A figurine as the text of its character; other parts as they are.
+-- The start of the variation shown, lighter and never bold, so that it is not read as part of the
+-- move after it.
+local OPEN = "("
+
+-- A figurine, and the start of a variation, as the text of their characters; other parts as they
+-- are.
 local function as_text(part)
     if part.kind == "figurine" then
-        return { kind = "text", text = FIGURINE[part.piece], current = part.current }
+        return { kind = "text", text = FIGURINE[part.piece], current = part.current,
+            off_line = part.off_line }
+    elseif part.kind == "open" then
+        return { kind = "text", text = OPEN, off_line = true }
     end
     return part
 end
 
--- The widget of a text part, in a gray (that of the strip when nil), bold when it is of the
--- current move. The caller frees it.
-local function text_widget(part, sizes, color)
-    return Theme.text(part.text, sizes.text, color or Theme.NOTATION.color, part.current)
+-- The gray of a part: lighter off the current line; else color, that of the strip when nil.
+local function ink_of(part, color)
+    local style = Theme.NOTATION
+    return part.off_line and style.off_line or color or style.color
 end
 
--- The sizes of the parts on a strip of a height, in pixels.
+-- The widget of a text part, in its gray (see ink_of), bold when it is of the current move. The
+-- caller frees it.
+local function text_widget(part, sizes, color)
+    return Theme.text(part.text, sizes.text, ink_of(part, color), part.current)
+end
+
+-- The sizes of the parts on a strip of a height, in pixels: the mark of a move with alternatives
+-- is a ring as big as a share of the text, after a gap.
 local function sizes_of(height)
     local style = Theme.NOTATION
+    local text = math.floor(height * style.text_share)
+    local radius = math.max(2, math.floor(text * style.mark_radius + 0.5))
+    local mark_gap = Theme.px(style.mark_gap)
     return {
-        text = math.floor(height * style.text_share),
+        text = text,
         gap = Theme.px(style.gap),
         pad = Theme.px(style.pad),
+        indent = Theme.px(style.indent),
+        radius = radius,
+        mark_gap = mark_gap,
+        mark = mark_gap + 2 * radius + 1,
     }
 end
 
@@ -46,8 +69,8 @@ local function measurer(sizes)
     local widths = {}
     measurers[sizes.text] = function(part)
         part = as_text(part)
-        if part.kind == "gap" then
-            return sizes.gap
+        if part.kind ~= "text" then
+            return sizes[part.kind]
         end
         local key = (part.current and "b:" or "r:") .. part.text
         if not widths[key] then
@@ -60,7 +83,9 @@ local function measurer(sizes)
     return measurers[sizes.text]
 end
 
--- How each kind of part is painted at x on the strip; a gap is only room.
+-- How each kind of part is painted at x on the strip; a gap is only room. The mark of a move with
+-- alternatives is a small ring, lighter, raised to the top of the text like a superscript, drawn
+-- by hand so that it is no character of the move.
 local PAINT = {
     text = function(bb, part, x, rect, sizes, color)
         local text = text_widget(part, sizes, color)
@@ -69,6 +94,12 @@ local PAINT = {
         text:free()
     end,
     gap = function() end,
+    mark = function(bb, _, x, rect, sizes)
+        local r = sizes.radius
+        local top = rect.y + math.floor((rect.h - sizes.text) / 2)
+        bb:paintCircle(x + sizes.mark_gap + r, top + r, r, Theme.NOTATION.off_line,
+            Theme.px(Theme.NOTATION.mark_stroke))
+    end,
 }
 
 -- Paints parts side by side in rect from x, in a gray (see text_widget), up to right; the parts
@@ -85,29 +116,33 @@ local function paint_parts(bb, rect, parts, sizes, width_of, x, right, color)
     end
 end
 
--- Paints the parts of one line on the strip, from its left.
-local function paint_line(bb, rect, parts, sizes, width_of)
-    paint_parts(bb, rect, parts, sizes, width_of, rect.x + sizes.pad, rect.x + rect.w - sizes.pad)
-end
-
 -- The sizes of the parts of the moves as the strip under the board writes them, the height of a
 -- line of it.
 local function line_sizes()
     return sizes_of(Theme.px(Theme.SIZES.notation))
 end
 
--- Paints the strip in rect with the moves of the session view (view.notation), in as many lines
--- of the height of the strip under the board as fit in it.
-function Strip.paint(bb, rect, notation)
-    Kit.fill(bb, rect, Theme.NOTATION.background)
-    local line_h = math.min(rect.h, Theme.px(Theme.SIZES.notation))
-    local sizes = sizes_of(line_h)
+-- The lines of moves the session gives for the room of the moves (room as layout:movesRoom gives
+-- it; see session:notationLines), measured as they are painted; and the sizes and the measure of
+-- their parts.
+function Strip.lines(room, session)
+    local sizes = sizes_of(room.line)
     local width_of = measurer(sizes)
-    local lines = Notation.lines(notation.moves, notation.numbered, width_of,
-        rect.w - 2 * sizes.pad, math.floor(rect.h / line_h), notation.current)
-    for i, parts in ipairs(lines) do
-        local line = { x = rect.x, y = rect.y + (i - 1) * line_h, w = rect.w, h = line_h }
-        paint_line(bb, line, parts, sizes, width_of)
+    local lines = session:notationLines(width_of, { width = room.rect.w - 2 * sizes.pad,
+        rows = room.rows, indent = sizes.indent, tree = room.tree })
+    return lines, sizes, width_of
+end
+
+-- Paints the room of the moves with its lines (see Strip.lines), one under another from its top,
+-- each from its left and its indent, inside the pad at both ends.
+function Strip.paint(bb, room, session)
+    local rect = room.rect
+    Kit.fill(bb, rect, Theme.NOTATION.background)
+    local lines, sizes, width_of = Strip.lines(room, session)
+    for i, line in ipairs(lines) do
+        local row = { x = rect.x, y = rect.y + (i - 1) * room.line, w = rect.w, h = room.line }
+        paint_parts(bb, row, line.parts, sizes, width_of, rect.x + sizes.pad + line.indent,
+            rect.x + rect.w - sizes.pad)
     end
 end
 
