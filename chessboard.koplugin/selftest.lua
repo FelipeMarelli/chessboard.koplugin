@@ -1712,8 +1712,8 @@ local function e01b(t, plugin)
     end)
     step(function()
         t:shot("marks")
-        t:check("in a variation, the strip marks the moves with alternatives and its start",
-            strip_has("(12.a4°"), shown_lines(plugin))
+        t:check("in a variation, the strip marks its start, and no ring after its first move",
+            strip_has("(12.a4 ") and not strip_has("°"), shown_lines(plugin))
         tap_buttons(t, plugin, "backward", "backward", "fork")
         tap_chip(t, plugin, 2)
         tap_buttons(t, plugin, "forward")
@@ -1722,8 +1722,9 @@ local function e01b(t, plugin)
     end)
     step(function()
         t:shot("marks_nested")
-        t:check("in a variation inside another, the start of the closest one",
-            strip_has("12.d5°") and strip_has("(13.b3°"), shown_lines(plugin))
+        t:check("in a variation inside another, the start of the closest one, a ring after the"
+            .. " first move of the outer one",
+            strip_has("12.d5°") and strip_has("(13.b3 "), shown_lines(plugin))
         tap_buttons(t, plugin, "more", "split")
     end)
     step(function()
