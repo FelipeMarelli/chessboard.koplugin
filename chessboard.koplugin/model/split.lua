@@ -134,8 +134,6 @@ local function place_controls(axis, controls, px, count)
     return Rect.band(controls, controls.y, top - px.spacing), buttons
 end
 
--- The buttons by priority at the foot of the room beside the board, the drawer above them when
--- open (rows of the same cells), and the moves over the room left above both, when a line fits.
 -- The part of controls as long, along the split, as the board with its coordinates (frame), so
 -- that what is in it lines up with the board.
 local function beside_frame(axis, controls, frame)
@@ -146,6 +144,8 @@ local function beside_frame(axis, controls, frame)
     return along(axis, frame_a, framed, b, cross)
 end
 
+-- The buttons by priority at the foot of the room beside the board, the drawer above them when
+-- open (rows of the same cells), and the moves over the room left above both, when a line fits.
 local function place_by_priority(controls, px, row)
     local grid = Split.priorityGrid(controls, px, row.count, row.navigation)
     local rows = grid.rows + (row.drawer and grid.drawer_rows or 0)
@@ -159,12 +159,13 @@ local function place_by_priority(controls, px, row)
 end
 
 -- Every rect of the split, as Layout:rects names them (controls is the room beside the board, for
--- the moves and the buttons), the side of a square, the board with its coordinates, and the grid
--- of Split.priorityGrid when the row shown is by priority. args: screen_w, screen_h, px (the
--- sizes in pixels, as Layout keeps them), text_first (the book above or on the left), text (its
--- room along the split, from Split.textLength), count (how many buttons the row shown has) and,
--- for a row by priority, navigation (how many of them step along the line) and drawer (whether
--- the drawer of the buttons hidden is open).
+-- the moves and the buttons; for a row by priority, as long as the board along the split), the
+-- side of a square, the board with its coordinates, and the grid of Split.priorityGrid when the
+-- row shown is by priority. args: screen_w, screen_h, px (the sizes in pixels, as Layout keeps
+-- them), text_first (the book above or on the left), text (its room along the split, from
+-- Split.textLength), count (how many buttons the row shown has) and, for a row by priority,
+-- navigation (how many of them step along the line) and drawer (whether the drawer of the buttons
+-- hidden is open).
 function Split.rects(args)
     local px = args.px
     local axis = Split.axis(args.screen_w, args.screen_h)
