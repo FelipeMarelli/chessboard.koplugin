@@ -104,6 +104,7 @@ PURE LUA (no KOReader; all with tests in spec/)
   model/session.lua   interaction with the board: selection, targets,
                       pending promotion, marks to show, active buttons
   model/notation.lua  the moves written as in a book
+  model/chips.lua     the chips of a fork: which show, in rows, and where
   model/preferences.lua  the choices kept across books, to a plain table and back
   model/editor.lua    editing session: tool, place, erase, turn,
                       castling inference, validation
@@ -171,18 +172,24 @@ A position is `{ board, turn, castling, chess960, passant, halfmove, fullmove }`
 game.new(start_fen)           -- -> game | nil, err   (no argument: starting position)
 game:reset(start_fen)         -- -> true | nil, err   (if it fails, nothing changes)
 game:position()
-game:play(move)               -- -> true | nil, err   (replaces the continuation if it differs)
+game:play(move)               -- -> true | nil, err   (another move than the next one starts a variation)
 game:back()  game:forward()  game:toStart()  game:toEnd()   -- -> boolean
 game:canBack()  game:canForward()
 game:lastMove()               -- -> nil | { move, number = 12, color = "b", san = <rules.san> }
 game:recentMoves(count)       -- the last ones up to the cursor, oldest first
-game:nextMoves(count)         -- those of the line after the cursor
+game:nextMoves(count)         -- those of the current line after the cursor
+game:continuations()          -- -> { <as lastMove>, ... }, number of the current line's (0: none)
+game:enter(index)             -- -> boolean   (plays that continuation; it becomes the current line)
+game:canBackToFork()  game:backToFork()             -- the closest fork before the cursor
+game:canDeleteVariation()  game:deleteVariation()   -- the variation the cursor is in, to its fork
+game:line()                   -- -> the current line as serialize gives a game of one line
 game:startFen()
-game:serialize()              -- -> { start = fen, moves = { "e2e4", ... }, cursor = 2 }
+game:serialize()              -- -> { start = fen, moves = { "e2e4", ... }, cursor = 2,
+                              --      variations?, walked?, ply? }
 game.deserialize(table)       -- -> game | nil, err
 ```
 
-The starting position must pass `rules.validate`. The cursor is the number of moves made from the start. Variations can be added as new fields without changing these.
+The starting position must pass `rules.validate`. The game is a tree of moves (E01): the first continuation of a position is the main one, the others in the order they were played, with no limit of depth. The current line runs from the start through the cursor and on along the continuation last walked from each position, the main one where none was; `forward` and `toEnd` follow it and never stop at a fork. `moves` is always the main line, and a game with no variations is saved exactly as before them; `cursor` is the number of moves along the main line to the position shown, or to where its line leaves the main one. Only when there are variations: `variations`, a list of `{ at, moves, variations, walked }` (`at`: the number, from 1, of the move of the line it leaves that it is played instead of; its own `variations` and `walked` count along its `moves`), `walked`, a list of `{ at, continuation }` (for move `at` of the line, the number of the continuation last walked, when not the main one), and `ply`, the depth of the position shown along the current line.
 
 **`model/layout.lua`**
 
@@ -190,10 +197,13 @@ The starting position must pass `rules.validate`. The cursor is the number of mo
 layout.new{ screen_w, screen_h, scale, sizes }
 layout.scaleFor(screen_w, screen_h)   layout.px(size, scale)
 layout:setScreen(screen_w, screen_h)          -- rotation; keeps the window inside
-layout:rects()      -- -> { window, board, buttons, strip, notation?, status? }
+layout:rects()      -- -> { window, board, buttons, strip, notation?, chips?, status? }
 layout:squareRect(sq, flipped)
-layout:hit(x, y, flipped)  -- -> nil (outside) | { zone = "board" | "button" | "notation" | "strip",
-                           --                    square, button = id, opens = row name }
+layout:hit(x, y, flipped)  -- -> nil (outside) | { zone = "board" | "button" | "notation" | "strip"
+                           --                    | "chip", square, button = id, opens = row name,
+                           --                    chip = number of the continuation }
+layout:useChips(source)    -- source() -> { text width, ... }, number of the current one
+layout:chips()             -- -> { { index, rect }, ... }   (those that fit; never without the current)
 layout:moveTo(x, y)        layout:resize(steps)   layout:canResize(steps)
 layout:minimize()  layout:maximize()  layout:restore()  layout:mode()
 layout:setOpen(boolean)    layout:isOpen()
@@ -207,11 +217,12 @@ layout:preferences()       layout:usePreferences(table)   -- the choices kept ac
 layout:setDrawer(open)     layout:isDrawerOpen()          -- split, the buttons behind the dots
 ```
 
-- `sizes` carries design pixels defined in `ui/theme.lua`, and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip) and `spacing` (gap between the board and a row that takes the place of the strip).
+- `sizes` carries design pixels defined in `ui/theme.lua`, and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip), `spacing` (gap between the board and a row that takes the place of the strip), `chip` (height of a row of chips, split) and `chip_pad` (least room on each side of a chip's text).
 - The window shows one button row at a time, by name (`"main"`, `"size"`, the editor's). A button can open another row instead of acting (`opens`); `"back"` opens the main one; opening or closing the window goes back to the main one. To add a row, declare it in `model/layout.lua` with the button that opens it. A row can have top buttons, in the place of the move strip.
 - Buttons are laid out like a CSS flex row: if they don't fit at their size, they all shrink equally.
-- Main row, from the left: eye (while the finger is on it the window is hidden: `isHidden`), move (the only place from which a drag moves the window), flip, size, reset (trash can) and edit; on the right, backward, forward and close. Held down, the arrows go to the start and the end of the line.
-- Split, the main row is by priority (`model/split.lua`): as many buttons as fit at a comfortable size, in whole rows at the foot of the room beside the board, the arrows at the right end of the bottom row; when not all fit, the last cell has three dots (`open_drawer`) that open a drawer with the rest right above the grid, and turn into back (`close_drawer`). The other split rows show all their buttons in a grid that shrinks them.
+- Main row, from the left: eye (while the finger is on it the window is hidden: `isHidden`), move (the only place from which a drag moves the window), flip, edit and more; on the right, fork (back to the last fork), backward and forward. Held down, the arrows go to the start and the end of the current line. The more row: back, size, reset (trash can), cut (deletes a variation), split, QR and dark; close on the right.
+- At a fork (more than one continuation of the position shown), its continuations show as chips (`useChips`, `chips`): floating, in one row in the place of the move strip, unless the row shown has top buttons; split, in rows as high as a button between the moves and the grid, with the grid's edges, as many as fit while a line of moves stays (one row, as low as a line of moves, when no line stays). The chips of a row are as wide; those that do not fit are left out, never the current one.
+- Split, the main row is by priority (`model/split.lua`): as many buttons as fit at a comfortable size, in whole rows at the foot of the room beside the board, fork and the arrows at the right end of the bottom row; when not all fit, the last cell has three dots (`open_drawer`) that open a drawer with the rest right above the grid, and turn into back (`close_drawer`). The other split rows show all their buttons in a grid that shrinks them.
 - A button that would do nothing comes with `enabled = false`, and `hit` treats it like the row between buttons (`{ zone = "button" }` without `button`). `hit` counts the thin window border as part of the neighboring zone; with the window closed it returns `nil`.
 
 **`model/session.lua`**
@@ -220,7 +231,9 @@ layout:setDrawer(open)     layout:isDrawerOpen()          -- split, the buttons 
 session.new(game)
 session:tapSquare(sq)      -- -> { changed, played = move | nil, needs_promotion }
 session:choosePromotion(letter)   session:cancelPromotion()   session:isPromoting()
-session:navigate("back" | "forward" | "start" | "end")   -- -> whether the position changed
+session:navigate("back" | "forward" | "start" | "end" | "fork")   -- -> whether the position changed
+session:chips()            -- -> nil (off a fork, editing) | { moves = <game:continuations()>, current, numbered }
+session:chooseContinuation(index)   session:deleteVariation()   -- -> whether anything changed
 session:reset()
 session:startEdit()  session:finishEdit()  session:isEditing()
 session:clearBoard()  session:toggleColor()  session:choosePiece(letter)  session:chooseEraser()
@@ -230,7 +243,8 @@ session:view()
    --   flipped, turn = "w", status = "ongoing", last_move = <game:lastMove()>,
    --   notation = { moves = { ... }, current = 3, numbered = true },
    --   promotion = nil | { square, color, choices = { { square = 61, piece = "Q" }, ... } },
-   --   buttons = { backward = true, forward = false, ... } }
+   --   chips = <session:chips()>,
+   --   buttons = { backward = true, forward = false, fork = false, cut = false, ... } }
 ```
 
 `navigate` clears the selection and any pending promotion. While a promotion is pending, the choices are queen, knight, rook and bishop, in the file of the promotion square toward the center; a tap elsewhere (or outside the board) cancels it, and meanwhile the window does not move. The editor edits the starting position: it starts from the visible position; its color button sets both the piece color and the side to move; `clearBoard` sets the starting position and, if already there, empties the board; `finishEdit` starts a new game only if the position changed and is valid, otherwise the game and its line stay. While editing, the notation carries no moves.
@@ -253,9 +267,20 @@ editor:result()            -- -> position | nil, reason
 ```lua
 notation.parts(moves, numbered)   -- -> { { kind = "text", text = "30." } | { kind = "figurine", piece = "B" } | { kind = "gap" }, ... }
 notation.fit(moves, numbered, width_of, room, current)   -- parts that fit; those of move current carry current = true
+notation.chips(moves, numbered, current)   -- -> the parts of each chip of a fork, those of current with current = true
+notation.width(parts, width_of)            -- -> how wide some parts are, side by side
 ```
 
-White's moves carry a number and a period; Black's only if first shown, with an ellipsis; without `numbered` (game from an edited position), no numbers. `width_of(part)` is supplied by `ui/`. The strip shows the whole line with the current move in bold; it ends with the end of the line while the current move fits.
+A chip writes its move as the first one the strip shows. White's moves carry a number and a period; Black's only if first shown, with an ellipsis; without `numbered` (game from an edited position), no numbers. `width_of(part)` is supplied by `ui/`. The strip shows the whole line with the current move in bold; it ends with the end of the line while the current move fits.
+
+**`model/chips.lua`**
+
+```lua
+chips.fit(widths, room, most_rows, current)   -- -> { columns, rows, first, last }
+chips.place(fit, block)                       -- -> { { index, rect }, ... }
+```
+
+`fit` shows every chip if they fit in `most_rows` rows `room` wide, all as wide as the widest needs; else as many as fit, in order, with `current` among them. Rows are as even as can be, the top ones full. `place` lays them in `block` in rows of the same height, the columns sharing its width.
 
 **`model/library.lua`** and **`model/state.lua`** (planned)
 
@@ -271,7 +296,7 @@ state.new()   state.serialize(state)   state.deserialize(table)   -- -> state, w
 chessboard.koplugin/
   _meta.lua  main.lua  i18n.lua  prefsfile.lua  selftest.lua
   chess/     rules.lua  game.lua  LICENSE-GPL-3.0
-  model/     session.lua  editor.lua  notation.lua  layout.lua  preferences.lua
+  model/     session.lua  editor.lua  notation.lua  chips.lua  layout.lua  preferences.lua
   ui/        window.lua  board.lua  notation.lua  theme.lua
   assets/    pieces/merida/*.svg   icons/*.svg
   l10n/      es.lua
