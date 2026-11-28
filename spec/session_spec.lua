@@ -304,6 +304,30 @@ test("Reset: drops the selection and a pending promotion", function()
     assert_start(promoting)
 end)
 
+test("Reset: the question asked first says how many moves go, variations included, in the"
+    .. " singular or the plural", function()
+        local session = session_at()
+        tap(session, "e2", "e4")
+        eq(session:resetting(), { text = "Start over? The game's %1 move is deleted.", count = 1 })
+        tap(session, "e7", "e5")
+        session:navigate("back")
+        tap(session, "c7", "c5")
+        eq(session:resetting(), { text = "Start over? The game's %1 moves are deleted.",
+            count = 3 })
+        local before = session:view()
+        session:resetting()
+        eq(session:view(), before)
+    end)
+
+test("Reset: with no moves there is no question, whatever the start position or the selection",
+    function()
+        eq(session_at():resetting(), nil)
+        eq(session_at(AFTER_E4_D5):resetting(), nil)
+        local selected = session_at()
+        tap(selected, "e2")
+        eq(selected:resetting(), nil)
+    end)
+
 test("Reset: at the start position with no moves, nothing changes", function()
     local session = session_at()
     eq(session:reset(), false)

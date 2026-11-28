@@ -254,6 +254,11 @@ local function size_of(node)
     return count
 end
 
+-- How many moves the game has, those of every variation included.
+function Game:size()
+    return size_of(self.root) - 1
+end
+
 -- The variation the current position is in (see deleteVariation): its first moves, up to count,
 -- from the one that starts it along the main continuation of each position, each as lastMove
 -- gives it; and size, how many moves deleting it deletes, those of the variations inside it

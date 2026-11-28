@@ -323,6 +323,21 @@ local function is_fresh(self)
         and not self.pending
 end
 
+-- The question to ask before reset, as deletion words its own: text, the i18n key, with %1 for
+-- count, how many moves reset deletes, those of every variation included, in the singular or the
+-- plural. Nil when the game has no moves: then reset deletes none, and does not ask.
+function Session:resetting()
+    local count = self.game:size()
+    if count == 0 then
+        return nil
+    end
+    return {
+        text = count == 1 and "Start over? The game's %1 move is deleted."
+            or "Start over? The game's %1 moves are deleted.",
+        count = count,
+    }
+end
+
 -- Starts again from the usual start position, dropping every move, the selection and a pending
 -- promotion. Returns whether anything changed.
 function Session:reset()

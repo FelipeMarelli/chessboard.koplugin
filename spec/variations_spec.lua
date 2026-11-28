@@ -247,6 +247,16 @@ test("C12: the variation to delete: its first moves along its main line, and how
         eq(game:variation(3), nil)
     end)
 
+test("the size of a game is how many moves it has, those of every variation included", function()
+    eq(assert(Game.new()):size(), 0)
+    local game = forked()
+    eq(game:size(), 7)
+    play(game, "b8c6")
+    eq(game:size(), 8)
+    game:toStart()
+    eq(game:size(), 8)
+end)
+
 test("C12: on the main line there is nothing to delete", function()
     local game = forked()
     game:back()
