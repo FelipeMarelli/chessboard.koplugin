@@ -16,10 +16,11 @@ local NO_RESULT = "*"
 -- Characters a path takes as they are; every other one but the space is percent encoded.
 local PLAIN = "[%w%-%./~]"
 
--- The moves of the line from its start position, each with the position it was played in, and
--- the game as serialize gives it.
+-- The moves of the current line of a game from its start position, each with the position it was
+-- played in, and the line as game:line gives it: the one the strip shows, without the variations
+-- off it, so that the link does not grow with them.
 local function line(game)
-    local data = game:serialize()
+    local data = game:line()
     local position = assert(Rules.fromFen(data.start))
     local moves = {}
     for _, uci in ipairs(data.moves) do
@@ -58,7 +59,7 @@ local function pgn_of(start, moves, checks)
     return '[SetUp "1"]\n[FEN "' .. start .. '"]\n\n' .. text
 end
 
--- The PGN of the whole line of a game, with no result.
+-- The PGN of the whole current line of a game, with no result.
 function Export.pgn(game)
     local moves, data = line(game)
     return pgn_of(data.start, moves, true)
@@ -80,8 +81,8 @@ local function ply(start, cursor)
     return (position.fullmove - 1) * 2 + (position.turn == "b" and 1 or 0) + cursor
 end
 
--- The link that opens the whole line of a game on the lichess analysis board, at the current
--- position; nil and why when it is longer than max characters.
+-- The link that opens the whole current line of a game on the lichess analysis board, at the
+-- current position; nil and why when it is longer than max characters.
 function Export.lichessUrl(game, max)
     local moves, data = line(game)
     local url = Export.LICHESS .. as_path(pgn_of(data.start, moves, false))

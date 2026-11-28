@@ -68,3 +68,13 @@ test("a link longer than the most a QR code holds gives nil and why", function()
     eq(url, nil)
     eq(err, "The game is too long for a QR code.")
 end)
+
+test("E01 C9: the PGN and the link carry the current line as the strip shows it, not the others",
+    function()
+        local game = game_of(nil, "e2e4", "e7e5", "g1f3", "b8c6")
+        game:back(); game:back()
+        Games.play(game, "f1c4", "g8f6")
+        game:back()
+        eq(Export.pgn(game), "1. e4 e5 2. Bc4 Nf6 *")
+        eq(Export.lichessUrl(game, MAX), Export.LICHESS .. "1._e4_e5_2._Bc4_Nf6_%2A#3")
+    end)

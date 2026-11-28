@@ -129,14 +129,15 @@ test("C3: stepping back and forward along the line does not change it", function
     eq(game:line().moves, line)
 end)
 
--- 4. Continuations ----------------------------------------------------------------------------------
+-- 4. Continuations --------------------------------------------------------------------------------
 
 test("C4: the continuations of the position shown, each as lastMove gives it", function()
     local game = forked()
     game:back()
     local list = game:continuations()
     eq(#list, 3)
-    eq({ list[2].number, list[2].color, list[2].san.piece, list[2].san.text }, { 2, "w", "B", "c4" })
+    local bishop = list[2]
+    eq({ bishop.number, bishop.color, bishop.san.piece, bishop.san.text }, { 2, "w", "B", "c4" })
     eq(game:enter(4), false)
     eq(game:enter(0), false)
     eq(line_of(game), "e4 e5 | d4")
@@ -154,7 +155,7 @@ test("C4: the forward arrow does not stop at a fork: it goes along the current l
     eq(line_of(game), "e4 e5 d4 |")
 end)
 
--- 5. Held arrows ------------------------------------------------------------------------------------
+-- 5. Held arrows ----------------------------------------------------------------------------------
 
 test("C5: to the end of the current line, and back to the start of the game", function()
     local game = forked()
@@ -165,7 +166,7 @@ test("C5: to the end of the current line, and back to the start of the game", fu
     eq(game:canBack(), false)
 end)
 
--- 6. Back to the last fork --------------------------------------------------------------------------
+-- 6. Back to the last fork ------------------------------------------------------------------------
 
 test("C6: back to the closest position before the one shown that has more than one continuation",
     function()
@@ -191,7 +192,7 @@ test("C6: tapped again, to the fork before it; none behind, it cannot", function
     eq(Games.of(nil, "e2e4"):canBackToFork(), false)
 end)
 
--- 7. A new game ---------------------------------------------------------------------------------------
+-- 7. A new game -----------------------------------------------------------------------------------
 
 test("C7: starting again drops every variation", function()
     local game = forked()
@@ -245,7 +246,7 @@ test("C9: the current line in the saved form of a game of one line, at the posit
         eq(game:line(), { start = Rules.START_FEN, moves = { "e2e4", "e7e5", "d2d4" }, cursor = 2 })
     end)
 
--- 10. Saving and reading back --------------------------------------------------------------------------
+-- 10. Saving and reading back ---------------------------------------------------------------------
 
 test("C10: the variations, the continuations last walked and the cursor, saved", function()
     local game = forked()
