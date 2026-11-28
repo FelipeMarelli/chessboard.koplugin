@@ -49,4 +49,15 @@ function Games.notes(from_start)
     return Games.play(Games.back(game, 4), "a2a4", "c8d7")
 end
 
+-- The King's Gambit with two variations one after another: 1. e4 e5 2. f4 exf4 3. Nf3 d5 4. exd5,
+-- with 2...d5 3. fxe5 Qf6 4. exf6 Nxf6 instead of 2...exf4 and 3. g3 fxg3 4. hxg3 h5 5. Rxh5 Rxh5
+-- instead of 3. Nf3; the position shown is the one after 3. g3.
+function Games.twoForks()
+    local game = Games.of(nil, "e2e4", "e7e5", "f2f4", "e5f4", "g1f3", "d7d5", "e4d5")
+    Games.play(Games.back(game, 4), "d7d5", "f4e5", "d8f6", "e5f6", "g8f6")
+    assert(Games.back(game, 5):enter(1))
+    Games.play(game, "g2g3", "f4g3", "h2g3", "h7h5", "h1h5", "h8h5")
+    return Games.back(game, 5)
+end
+
 return Games

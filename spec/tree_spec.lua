@@ -150,6 +150,11 @@ test("C5: narrower still, it stops growing after a depth", function()
     eq(Tree.indent(12, 5, 50, 60), { step = 12, depth = 0 })
 end)
 
+test("C5: never smaller than the room a bar takes before the text", function()
+    eq(Tree.indent(12, 3, 78, 60, 8), { step = 8, depth = 2 })
+    eq(Tree.indent(12, 3, 78, 60, 4), { step = 6, depth = 3 })
+end)
+
 test("C5: every line keeps room for at least one move, at any depth", function()
     local game = Games.notes()
     for room = 8, 30 do
@@ -160,6 +165,61 @@ test("C5: every line keeps room for at least one move, at any depth", function()
         end
     end
 end)
+
+-- The bars of the variations ------------------------------------------------------------------------
+
+-- The lines of a tree drawn room wide, an indent step a depth and bars one wide a gap of one before
+-- the text, as "indent:text|bars" each, a bar as its x, with a star when on the current line and
+-- a caret where it starts.
+local function with_bars(game, room, step)
+    local rows = Tree.lines(game:tree(), true, width_of, room, step, { width = 1, gap = 1 })
+    local list = {}
+    for i, row in ipairs(rows) do
+        local bars = {}
+        for j, bar in ipairs(row.bars) do
+            eq(bar.w, 1)
+            bars[j] = (bar.starts and "^" or "") .. bar.x .. (bar.on_line and "*" or "")
+        end
+        list[i] = row.indent .. ":" .. show(row.parts) .. "|" .. table.concat(bars, ",")
+    end
+    return list
+end
+
+test("C1: each variation has a bar on its left, on all its lines, right before its text",
+    function()
+        eq(with_bars(Games.twoForks(), 24, 4), {
+            "0:1.e4 e5 2.f4 exf4|",
+            "4:2…d5 3.fxe5 [Q]f6|^2",
+            "4:4.exf6 [N]xf6|2",
+            "0:3.[N]f3|",
+            "4:3.g3 fxg3 4.hxg3 h5|^2*",
+            "4:5.[R]xh5 [R]xh5|2*",
+            "0:3…d5 4.exd5|",
+        })
+    end)
+
+test("C1: a variation inside another adds its own bar further in, and the outer one runs on;"
+    .. " the next variation starts a bar of its own",
+    function()
+        eq(with_bars(Games.notes(), 20, 4), {
+            "0:11.d4 [Q]c7 12.[N]bd2|",
+            "4:12.d5 [N]c4 13.a4|^2",
+            "8:13.b3 [N]b6|2,^6",
+            "4:12.a4 [B]d7|^2*",
+            "0:12…cxd4 13.cxd4 [N]c6|",
+            "0:14.[N]b3 a5|",
+        })
+    end)
+
+test("C5: the bars stay right before the text when the step gets smaller, and go with the depth"
+    .. " that indents", function()
+        local rows = with_bars(Games.notes(), 18, 8)
+        eq({ rows[3], rows[5], rows[7] }, { "5:12.d5 [N]c4|^3", "10:13.b3|3,^8",
+            "5:12.a4 [B]d7|^3*" })
+        rows = with_bars(Games.notes(), 13, 8)
+        eq({ rows[3], rows[6], rows[8] }, { "4:12.d5|^2", "4:13.b3|2", "4:12.a4|^2*" })
+        eq(Tree.lines(Games.notes():tree(), true, width_of, 20, 4)[2].bars, {})
+    end)
 
 -- 7. The current line with marks -------------------------------------------------------------------
 
