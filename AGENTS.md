@@ -160,6 +160,7 @@ rules.ending(position)        -- -> nil | "checkmate" | "stalemate" | "insuffici
 rules.san(position, move)     -- -> { piece = letter | nil, text = "bd7", promotion = letter | nil,
                               --      suffix = "+" | "#" | "" } | nil, err
 rules.sanText(position, move) -- -> "Nbd7+" | nil, err
+rules.sanString(san)          -- -> "Nbd7+"   (the parts rules.san gives, in one string)
 rules.moveToUci(move, position) -- -> "e2e4"
 rules.parseUci(position, uci) -- -> move | nil   (does not check that it is legal)
 rules.validate(position)      -- -> true | nil, reason   (reason in English, the i18n key)
@@ -184,6 +185,8 @@ game:continuations()          -- -> { <as lastMove>, ... }, number of the curren
 game:enter(index)             -- -> boolean   (plays that continuation; it becomes the current line)
 game:canBackToFork()  game:backToFork()             -- the closest fork before the cursor
 game:canDeleteVariation()  game:deleteVariation()   -- the variation the cursor is in, to its fork
+game:variation(count)         -- -> nil (main line) | { moves = { <as lastMove>, ... }, size }
+                              --    its first count moves along its main line; size: all its moves
 game:line()                   -- -> the current line as serialize gives a game of one line
 game:tree()                   -- -> { <as lastMove> + on_line, current, continuations = { ... } }, ...
 game:startFen()
@@ -239,6 +242,8 @@ session:choosePromotion(letter)   session:cancelPromotion()   session:isPromotin
 session:navigate("back" | "forward" | "start" | "end" | "fork")   -- -> whether the position changed
 session:chips()            -- -> nil (off a fork, hidden, editing) | { moves = <game:continuations()>, current, numbered }
 session:chooseContinuation(index)   session:deleteVariation()   -- -> whether anything changed
+session:deletion()         -- -> nil (main line) | { text = "Delete the variation %1 (%2 moves)?",
+                           --      moves = "3. g3 fxg3 4. hxg3…", count = 6 }   (the question to ask)
 session:reset()
 session:startEdit()  session:finishEdit()  session:isEditing()
 session:clearBoard()  session:toggleColor()  session:choosePiece(letter)  session:chooseEraser()
@@ -255,7 +260,7 @@ session:view()
    --   buttons = { backward = true, forward = false, fork = false, cut = false, ... } }
 ```
 
-`navigate` clears the selection and any pending promotion. The chips of a fork show when it is reached going on (forward, a move, a chip, the fork button, a cut), not going back (backward, held or not), so that stepping back does not look like a call to choose; they stay as they are until the position changes. On a fork with its chips hidden, `navigate("fork")` shows them without moving; otherwise it goes to the fork behind. Whether they show is not saved: a session given a game on a fork shows none. While a promotion is pending, the choices are queen, knight, rook and bishop, in the file of the promotion square toward the center; a tap elsewhere (or outside the board) cancels it, and meanwhile the window does not move. The editor edits the starting position: it starts from the visible position; its color button sets both the piece color and the side to move; `clearBoard` sets the starting position and, if already there, empties the board; `finishEdit` starts a new game only if the position changed and is valid, otherwise the game and its line stay. While editing, the notation carries no moves.
+`deletion` words the question the cut button asks before `deleteVariation`: `text` is the i18n key, singular or plural by `count` (every move deleting it deletes), and `moves` its first three moves along its main line as the lichess PGN writes them, with an ellipsis when there are more; `ui/` fills `%1` and `%2` with `I18n.template`. `navigate` clears the selection and any pending promotion. The chips of a fork show when it is reached going on (forward, a move, a chip, the fork button, a cut), not going back (backward, held or not), so that stepping back does not look like a call to choose; they stay as they are until the position changes. On a fork with its chips hidden, `navigate("fork")` shows them without moving; otherwise it goes to the fork behind. Whether they show is not saved: a session given a game on a fork shows none. While a promotion is pending, the choices are queen, knight, rook and bishop, in the file of the promotion square toward the center; a tap elsewhere (or outside the board) cancels it, and meanwhile the window does not move. The editor edits the starting position: it starts from the visible position; its color button sets both the piece color and the side to move; `clearBoard` sets the starting position and, if already there, empties the board; `finishEdit` starts a new game only if the position changed and is valid, otherwise the game and its line stay. While editing, the notation carries no moves.
 
 `view().notation` is the current line around the position shown, up to 40 moves each side, with the marks of `tree.currentLine`. `notationLines` gives the lines the room of the moves shows, `room.rows` of them at most, `room.width` wide: with `room.tree` and variations, the tree of moves (`tree.lines`) in the window of lines that holds the current one (`tree.window`), which stays while the current line is in it (the first line shown is interaction state, not saved, forgotten when a new game starts); else the current line as `notation.lines` fits it, exactly as before variations. `settleLines` moves the window of lines and keeps the lines for the position shown and the room, like the chips; `ui/window.lua` calls it before every repaint it asks for. `notationLines`, called while painting, changes nothing: it gives what was settled, or works the lines out from the window settled last.
 
