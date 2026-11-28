@@ -437,8 +437,8 @@ end
 -- What there is to draw: each square with its piece, its marks and whether it is a light one,
 -- whose turn it is, how the game stands, its last move and the ones before it, the chips of a fork
 -- (see chips), and which buttons can be used: "fork" goes back to the last fork, "cut" deletes the
--- variation the position shown is in. While editing, see edit_view: tool_pieces has the piece each piece button of the
--- editor puts, and unchosen the tool buttons to draw lighter.
+-- variation the position shown is in. While editing, see edit_view: tool_pieces has the piece each
+-- piece button of the editor puts, and unchosen the tool buttons to draw lighter.
 function Session:view()
     if self.editor then
         return edit_view(self)
