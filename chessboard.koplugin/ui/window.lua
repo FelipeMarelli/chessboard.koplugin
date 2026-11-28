@@ -3,6 +3,7 @@
 -- It is a view module of the reader, not a widget shown by UIManager, so that taps outside it
 -- still reach the reader.
 local Board = require("ui/board")
+local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
 local Geom = require("ui/geometry")
 local I18n = require("i18n")
@@ -128,6 +129,25 @@ local function repaint_if(self, changed)
     end
 end
 
+local function delete_variation(self)
+    repaint_if(self, self.session:deleteVariation())
+end
+
+-- Asks before deleting the variation the position shown is in, naming it as the session words
+-- it; only Delete deletes it. Cancelling leaves the window as it was, unpainted.
+local function confirm_cut(self)
+    local deletion = self.session:deletion()
+    if not deletion then
+        return
+    end
+    UIManager:show(ConfirmBox:new{
+        text = I18n.template(deletion.text, deletion.moves, deletion.count),
+        ok_text = I18n.t("Delete"),
+        cancel_text = I18n.t("Cancel"),
+        ok_callback = function() self:run("cut", delete_variation) end,
+    })
+end
+
 local ACTIONS = {
     close = function(self) self:setOpen(false) end,
     flip = function(self)
@@ -138,7 +158,7 @@ local ACTIONS = {
     backward = function(self) repaint_if(self, self.session:navigate("back")) end,
     forward = function(self) repaint_if(self, self.session:navigate("forward")) end,
     fork = function(self) repaint_if(self, self.session:navigate("fork")) end,
-    cut = function(self) repaint_if(self, self.session:deleteVariation()) end,
+    cut = confirm_cut,
     smaller = function(self) resize(self, -1) end,
     bigger = function(self) resize(self, 1) end,
     split = function(self) split(self, true) end,

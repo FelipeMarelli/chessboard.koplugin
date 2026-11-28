@@ -1,5 +1,6 @@
 -- Translatable texts: our own translations first, then KOReader's, then the English text.
 local GetText = require("gettext")
+local template = require("ffi/util").template
 
 local I18n = {}
 
@@ -21,6 +22,11 @@ function I18n.t(text)
         return own
     end
     return GetText(text)
+end
+
+-- A text translated, with %1, %2... in it replaced by the values given, in order.
+function I18n.template(text, ...)
+    return template(I18n.t(text), ...)
 end
 
 return I18n
