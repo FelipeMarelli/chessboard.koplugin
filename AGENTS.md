@@ -243,8 +243,8 @@ session:reset()
 session:startEdit()  session:finishEdit()  session:isEditing()
 session:clearBoard()  session:toggleColor()  session:choosePiece(letter)  session:chooseEraser()
 session:flip()             session:flipped()
-session:notationLines(width_of, room)   -- room = { width, rows, indent, tree }
-   -- -> { { indent = pixels, parts = <notation.parts> }, ... }   (none while editing)
+session:notationLines(width_of, room)   -- room = { width, rows, indent, tree, bar = { width, gap } }
+   -- -> { { indent = pixels, parts = <notation.parts>, bars = <tree.lines> }, ... }   (none while editing)
 session:view()
    -- { squares = { [29] = { piece = "P", light = false, marks = { selected, target, capture, check } } },
    --   flipped, turn = "w", status = "ongoing", last_move = <game:lastMove()>,
@@ -289,13 +289,13 @@ A chip writes its move as the first one the strip shows. White's moves carry a n
 
 ```lua
 tree.hasVariations(moves)                    -- moves as game:tree() gives them
-tree.lines(moves, numbered, width_of, room, step)   -- -> { { indent, parts }, ... }, line of the current move
-tree.indent(step, deepest, room, widest)     -- -> { step, depth }   (the step and the deepest depth indented)
+tree.lines(moves, numbered, width_of, room, step, bar)   -- -> { { indent, parts, bars }, ... }, line of the current move
+tree.indent(step, deepest, room, widest, least)   -- -> { step, depth }   (the step and the deepest depth indented)
 tree.window(count, current, rows, first)     -- -> the first line shown
 tree.currentLine(moves)                      -- -> the current line for model/notation.lua, index of the current move
 ```
 
-`lines` writes the tree as a book does: a line goes on along the main continuation; at a fork, the main move ends the line and each other continuation follows on lines of its own one step in, before the main line goes on. Each line is wrapped to the room left after its indent; only the first move of a line takes Black's number. The step shrinks to half for a narrow room, and then the depth indented is capped, so that no line is wider than the room. `window` keeps the first line given while the current one is among the rows with at least one line before it, else moves it the least; no rows are left empty at the end. `currentLine` marks the moves whose position has more than one continuation, and opens the last move before or at the current one that is not its position's main continuation (none on the main line).
+`lines` writes the tree as a book does: a line goes on along the main continuation; at a fork, the main move ends the line and each other continuation follows on lines of its own one step in, before the main line goes on. Each line is wrapped to the room left after its indent; only the first move of a line takes Black's number. The step shrinks to half (or to `least`, the room of a bar and its gap) for a narrow room, and then the depth indented is capped, so that no line is wider than the room. With `bar = { width, gap }`, each variation has a bar on its left on all its lines, those of the variations inside it included, `gap` before the text of its depth: `bars = { { x, w, on_line, starts }, ... }`, the outer first, `x` from the left of the room, `on_line` when the variation is on the current line, `starts` on its first line; the bars of lines one under another join, so a window of lines that cuts a variation cuts its bar at the edge. `window` keeps the first line given while the current one is among the rows with at least one line before it, else moves it the least; no rows are left empty at the end. `currentLine` marks the moves whose position has more than one continuation, and opens the last move before or at the current one that is not its position's main continuation (none on the main line).
 
 **`model/chips.lua`**
 
