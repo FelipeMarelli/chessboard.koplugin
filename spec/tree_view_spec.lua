@@ -17,7 +17,7 @@ local contains, overlap = Rects.contains, Rects.overlap
 
 -- The design pixels of ui/theme.lua the room of the moves is drawn with: the pad at its ends, the
 -- gap between moves and the indent of a depth.
-local PAD, GAP, INDENT = 6, 9, 12
+local PAD, GAP, INDENT, BAR, BAR_GAP = 6, 9, 20, 2, 4
 
 -- A room of the moves room wide and rows lines high, as a tree or not.
 local function room(width, rows, tree)
@@ -50,7 +50,7 @@ test("C8: with no variations, the room of the moves split shows what it showed b
         local lines = {}
         for i, parts in ipairs(Notation.lines(notation.moves, true, width_of, case[1], case[2],
                 notation.current)) do
-            lines[i] = { indent = 0, parts = parts }
+            lines[i] = { indent = 0, parts = parts, bars = {} }
         end
         eq(session:notationLines(width_of, room(case[1], case[2], true)), lines,
             case[1] .. " by " .. case[2])
@@ -108,6 +108,20 @@ test("C4: the lines around the current one, which stay while it is among them", 
     eq(first_line(), "4:b3 [N]b6")
     session:navigate("start")
     eq(first_line(), "0:d4 [Q]c7 [N]bd2")
+end)
+
+test("C4: a variation cut by the top of the lines shown keeps its bar from the top", function()
+    local session = Session.new(Games.notes())
+    session:navigate("back")
+    session:navigate("back")
+    session:chooseContinuation(2)
+    session:navigate("forward")
+    session:chooseContinuation(2)
+    session:navigate("forward")
+    local where = { width = 16, rows = 1, indent = 4, tree = true, bar = { width = 1, gap = 1 } }
+    local lines = session:notationLines(width_of, where)
+    eq(#lines, 1)
+    eq({ lines[1].indent, show(lines[1].parts), #lines[1].bars }, { 8, "b3 [N]b6", 2 })
 end)
 
 test("C4: with one line of room, the line of the current move", function()
@@ -189,7 +203,8 @@ local function assert_room(layout, session, where)
     local measure = Parts.pixelWidthOf(moves.line, Layout.px(GAP, scale))
     local width = moves.rect.w - 2 * Layout.px(PAD, scale)
     local lines = session:notationLines(measure, { width = width, rows = moves.rows,
-        indent = Layout.px(INDENT, scale), tree = moves.tree })
+        indent = Layout.px(INDENT, scale), tree = moves.tree,
+        bar = { width = Layout.px(BAR, scale), gap = Layout.px(BAR_GAP, scale) } })
     assert(#lines <= moves.rows and moves.rows * moves.line <= moves.rect.h, where .. "lines out")
     assert(contains(r.controls, moves.rect), where .. "the moves out of their room")
     assert(not overlap(moves.rect, r.board_frame), where .. "the moves on the board")
@@ -201,6 +216,9 @@ local function assert_room(layout, session, where)
     for _, line in ipairs(lines) do
         local w = line.indent + Notation.width(line.parts, measure)
         assert(w <= width, where .. show(line.parts) .. " is " .. w .. " wide in " .. width)
+        for _, bar in ipairs(line.bars) do
+            assert(bar.x >= 0 and bar.x + bar.w < line.indent, where .. "a bar on the text")
+        end
         current = current or Parts.showWith(line.parts, "current") ~= ""
     end
     assert(current or #lines == 0, where .. "no current move")

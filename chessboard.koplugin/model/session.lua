@@ -510,9 +510,10 @@ local function edit_view(self)
 end
 
 -- The lines of moves the room of the moves shows, worked out once for the position shown and the
--- room (see kept), each { indent, parts } as model/tree.lua gives them: in room.rows lines
+-- room (see kept), each { indent, parts, bars } as model/tree.lua gives them: in room.rows lines
 -- room.width wide, parts as wide as width_of says. With room.tree, the tree of moves, indented by
--- room.indent a depth (see Tree.lines), in whole lines around the one with the current move:
+-- room.indent a depth, with the bars of its variations room.bar = { width, gap } (see Tree.lines),
+-- in whole lines around the one with the current move:
 -- those shown before while it stays among them (see Tree.window). Else, and for a game with no
 -- variations, the moves of the current line that fit (see Notation.lines). None while editing.
 function Session:notationLines(width_of, room)
@@ -520,7 +521,9 @@ function Session:notationLines(width_of, room)
         return {}
     end
     local now = kept(self)
-    local key = table.concat({ room.width, room.rows, room.indent or 0, tostring(room.tree) }, ",")
+    local bar = room.bar or {}
+    local key = table.concat({ room.width, room.rows, room.indent or 0, tostring(room.tree),
+        bar.width or 0, bar.gap or 0 }, ",")
     local drawn = now.lines
     if drawn and drawn.key == key and drawn.width_of == width_of then
         return drawn.list
@@ -528,14 +531,14 @@ function Session:notationLines(width_of, room)
     local list, moves = {}, tree_of(self)
     if room.tree and Tree.hasVariations(moves) then
         local all, current = Tree.lines(moves, is_numbered(self.game), width_of, room.width,
-            room.indent)
+            room.indent, room.bar)
         self.first_line = Tree.window(#all, current, room.rows, self.first_line)
         list = { unpack(all, self.first_line, self.first_line + room.rows - 1) }
     else
         local notation = notation_of(self)
         for i, parts in ipairs(Notation.lines(notation.moves, notation.numbered, width_of,
                 room.width, room.rows, notation.current)) do
-            list[i] = { indent = 0, parts = parts }
+            list[i] = { indent = 0, parts = parts, bars = {} }
         end
     end
     now.lines = { key = key, width_of = width_of, list = list }
