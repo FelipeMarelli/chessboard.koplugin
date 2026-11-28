@@ -7,8 +7,11 @@ local Rules = require("chess/rules")
 local Session = {}
 Session.__index = Session
 
+-- chips_shown: whether the chips of the position shown, when it is a fork, are shown (see
+-- Session:chips); a game given on a fork does not show them.
 function Session.new(game)
-    return setmetatable({ game = game, is_flipped = false, is_dark = false }, Session)
+    return setmetatable({ game = game, is_flipped = false, is_dark = false, chips_shown = false },
+        Session)
 end
 
 -- Switches between the window drawn light and drawn dark. Returns whether it changed.
@@ -73,9 +76,18 @@ local function forget_choice(self)
     self.pending = nil
 end
 
-local function play(self, move)
+-- After the position shown changed: drops the selection and a pending promotion, and shows the
+-- chips of a fork or not, by how it was reached. Going on (forward, playing a move, a chip, the
+-- fork button, a cut) shows them; going back does not, so that stepping back along the line does
+-- not look like a call to choose a move.
+local function moved(self, shows_chips)
     forget_choice(self)
+    self.chips_shown = shows_chips
+end
+
+local function play(self, move)
     assert(self.game:play(move))
+    moved(self, true)
     return answer(true, move)
 end
 
@@ -203,6 +215,7 @@ function Session:finishEdit()
     local position = editor:isChanged() and editor:result()
     if position then
         assert(self.game:reset(Rules.toFen(position)))
+        self.chips_shown = false
     end
     return true
 end
@@ -284,8 +297,8 @@ function Session:reset()
     if is_fresh(self) then
         return false
     end
-    forget_choice(self)
     assert(self.game:reset())
+    moved(self, false)
     return true
 end
 
@@ -301,28 +314,56 @@ local function is_numbered(game)
     return game:startFen() == Rules.START_FEN
 end
 
--- The game's step for each way to go along the line.
-local STEPS = { back = "back", forward = "forward", start = "toStart", ["end"] = "toEnd",
-    fork = "backToFork" }
+-- The game's step for each way to go along the line, and whether the chips of a fork reached by
+-- it show.
+local STEPS = {
+    back = { "back", false },
+    forward = { "forward", true },
+    start = { "toStart", false },
+    ["end"] = { "toEnd", true },
+    fork = { "backToFork", true },
+}
+
+-- Whether the position shown has more than one continuation.
+local function is_fork(self)
+    return #self.game:continuations() > 1
+end
+
+-- Whether the fork button shows the hidden chips of the position shown, instead of going back.
+local function shows_hidden_chips(self)
+    return not self.chips_shown and is_fork(self)
+end
 
 -- Goes along the line: "back", "forward" (along the current line, past forks), "start", "end"
 -- (of the current line) or "fork" (back to the last position with more than one continuation;
 -- see game:backToFork). It drops the selection and a pending promotion. Returns whether the
--- position changed; at the end it goes towards, nothing changes.
+-- position changed; at the end it goes towards, nothing changes. On a fork whose chips are
+-- hidden, "fork" only shows them, and returns true.
 function Session:navigate(direction)
     local step = assert(STEPS[direction], "no such direction")
-    if not self.game[step](self.game) then
+    if direction == "fork" and shows_hidden_chips(self) then
+        self.chips_shown = true
+        return true
+    end
+    if not self.game[step[1]](self.game) then
         return false
     end
-    forget_choice(self)
+    moved(self, step[2])
     return true
+end
+
+-- Whether the fork button does something: shows the hidden chips of the position shown, or goes
+-- back to a fork behind it.
+local function can_fork(self)
+    return shows_hidden_chips(self) or self.game:canBackToFork()
 end
 
 -- The chips of the position shown when it is a fork: { moves, current, numbered }, the
 -- continuations as game:continuations gives them, the number of the one of the current line and
--- whether to write move numbers. Nil off a fork and while editing.
+-- whether to write move numbers. Nil off a fork, while editing, and when hidden: a fork reached
+-- going back, or the one of a game just given, shows none until the fork button shows them.
 function Session:chips()
-    if self.editor then
+    if self.editor or not self.chips_shown then
         return nil
     end
     local moves, current = self.game:continuations()
@@ -342,7 +383,7 @@ function Session:chooseContinuation(index)
     if not self.game:enter(index) then
         return false
     end
-    forget_choice(self)
+    moved(self, true)
     return true
 end
 
@@ -352,7 +393,7 @@ function Session:deleteVariation()
     if not self.game:deleteVariation() then
         return false
     end
-    forget_choice(self)
+    moved(self, true)
     return true
 end
 
@@ -436,9 +477,10 @@ end
 
 -- What there is to draw: each square with its piece, its marks and whether it is a light one,
 -- whose turn it is, how the game stands, its last move and the ones before it, the chips of a fork
--- (see chips), and which buttons can be used: "fork" goes back to the last fork, "cut" deletes the
--- variation the position shown is in. While editing, see edit_view: tool_pieces has the piece each
--- piece button of the editor puts, and unchosen the tool buttons to draw lighter.
+-- (see chips), and which buttons can be used: "fork" shows the hidden chips of a fork or goes back
+-- to the last fork, "cut" deletes the variation the position shown is in. While editing, see
+-- edit_view: tool_pieces has the piece each piece button of the editor puts, and unchosen the tool
+-- buttons to draw lighter.
 function Session:view()
     if self.editor then
         return edit_view(self)
@@ -460,7 +502,7 @@ function Session:view()
         chips = self:chips(),
         buttons = { close = true, flip = true, reset = true,
             backward = self.game:canBack(), forward = self.game:canForward(),
-            fork = self.game:canBackToFork(), cut = self.game:canDeleteVariation() },
+            fork = can_fork(self), cut = self.game:canDeleteVariation() },
         tool_pieces = {},
         unchosen = {},
     }

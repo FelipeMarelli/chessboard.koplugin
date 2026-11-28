@@ -1449,11 +1449,12 @@ local function h19(t, plugin)
     return steps
 end
 
--- E01: variations. A move off the line keeps it; at a fork its continuations show as chips, the
--- one of the current line in bold, and a tap on one enters it; the fork button goes back to the
--- last fork, and cut deletes the variation the position shown is in. The chips floating, five and
--- more than fit; split, at each place of the divider and with the drawer open, a tap on one, and
--- with the book second.
+-- E01: variations. A move off the line keeps it; at a fork reached going back the moves stay and
+-- no chips show, until the fork button shows them; then its continuations show as chips, the one
+-- of the current line in bold, and a tap on one enters it; the fork button goes back to the last
+-- fork, and cut deletes the variation the position shown is in. The chips floating, five and more
+-- than fit; split, at each place of the divider and with the drawer open, a tap on one, a step
+-- back onto the fork, and with the book second.
 
 -- Plays moves, each by the squares from and to, going back after each one to where it was played:
 -- so each one is another continuation of the position shown.
@@ -1494,12 +1495,27 @@ local function e01(t, plugin)
         t:check(name, chips and #chips.moves == count and chips.current == current
             and #layout:chips() == count, shown_chips(layout))
     end
+    -- Stepped back onto a fork: the moves show, and no chips, until the fork button shows them,
+    -- with one repaint and without moving.
+    local function stepped_back(where)
+        t:check(where .. ", a fork reached going back shows the moves and no chips",
+            layout:rects().notation ~= nil and layout:rects().chips == nil
+            and #layout:chips() == 0, shown_chips(layout))
+        tap_buttons(t, plugin, "fork")
+        t:check(where .. ", then the fork button shows the chips, where it is",
+            #layout:chips() > 0 and last() == "e5", last())
+        t:repaintedOnce(where .. ", with one repaint", layout:rects().window, "ui")
+    end
     step(function()
         t:watchRepaints()
         plugin:toggle()
         load_position(plugin)
         tap_squares(t, plugin, "e2", "e4", "e7", "e5")
         branch(t, plugin, "g1f3", "f1c4", "d2d4")
+    end)
+    step(function()
+        t:shot("back_on_fork")
+        stepped_back("floating")
     end)
     step(function()
         t:shot("fork")
@@ -1527,6 +1543,7 @@ local function e01(t, plugin)
         fork_is("the fork keeps the other continuations", 2, 1)
         tap_buttons(t, plugin, "back")
         branch(t, plugin, "b1c3", "f2f4", "d1h5")
+        tap_buttons(t, plugin, "fork")
     end)
     step(function()
         t:shot("five")
@@ -1541,8 +1558,13 @@ local function e01(t, plugin)
     step(function()
         t:shot("split_entered")
         t:check("split, a tap on a chip enters its continuation", last() == "f4", last())
-        tap_buttons(t, plugin, "fork")
+        tap_buttons(t, plugin, "backward")
+    end)
+    step(function()
+        t:shot("split_back_on_fork")
+        stepped_back("split")
         branch(t, plugin, "a2a3", "h2h3", "b2b3", "g2g3")
+        tap_buttons(t, plugin, "fork")
     end)
     step(function()
         t:shot("split_nine")

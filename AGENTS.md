@@ -232,7 +232,7 @@ session.new(game)
 session:tapSquare(sq)      -- -> { changed, played = move | nil, needs_promotion }
 session:choosePromotion(letter)   session:cancelPromotion()   session:isPromoting()
 session:navigate("back" | "forward" | "start" | "end" | "fork")   -- -> whether the position changed
-session:chips()            -- -> nil (off a fork, editing) | { moves = <game:continuations()>, current, numbered }
+session:chips()            -- -> nil (off a fork, hidden, editing) | { moves = <game:continuations()>, current, numbered }
 session:chooseContinuation(index)   session:deleteVariation()   -- -> whether anything changed
 session:reset()
 session:startEdit()  session:finishEdit()  session:isEditing()
@@ -247,7 +247,7 @@ session:view()
    --   buttons = { backward = true, forward = false, fork = false, cut = false, ... } }
 ```
 
-`navigate` clears the selection and any pending promotion. While a promotion is pending, the choices are queen, knight, rook and bishop, in the file of the promotion square toward the center; a tap elsewhere (or outside the board) cancels it, and meanwhile the window does not move. The editor edits the starting position: it starts from the visible position; its color button sets both the piece color and the side to move; `clearBoard` sets the starting position and, if already there, empties the board; `finishEdit` starts a new game only if the position changed and is valid, otherwise the game and its line stay. While editing, the notation carries no moves.
+`navigate` clears the selection and any pending promotion. The chips of a fork show when it is reached going on (forward, a move, a chip, the fork button, a cut), not going back (backward, held or not), so that stepping back does not look like a call to choose; they stay as they are until the position changes. On a fork with its chips hidden, `navigate("fork")` shows them without moving; otherwise it goes to the fork behind. Whether they show is not saved: a session given a game on a fork shows none. While a promotion is pending, the choices are queen, knight, rook and bishop, in the file of the promotion square toward the center; a tap elsewhere (or outside the board) cancels it, and meanwhile the window does not move. The editor edits the starting position: it starts from the visible position; its color button sets both the piece color and the side to move; `clearBoard` sets the starting position and, if already there, empties the board; `finishEdit` starts a new game only if the position changed and is valid, otherwise the game and its line stay. While editing, the notation carries no moves.
 
 **`model/editor.lua`**
 
