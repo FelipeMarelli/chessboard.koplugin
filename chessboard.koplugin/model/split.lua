@@ -229,11 +229,11 @@ local function place_by_priority(controls, px, row)
     return nil, buttons, grid, chips, block
 end
 
--- Every rect of the split, as Layout:rects names them (controls is the room beside the board, for
--- the moves and the buttons; for a row by priority, as long as the board along the split; chips,
--- the block of the chips of a fork), the side of a square, the board with its coordinates, the
--- grid of Split.priorityGrid when the row shown is by priority, and its chips placed (see
--- place_chips). args: screen_w, screen_h, px (the sizes in pixels, as Layout keeps them),
+-- The split placed: rects, every rect of the split, as Layout:rects names them (controls is the
+-- room beside the board, for the moves and the buttons; for a row by priority, as long as the
+-- board along the split; chips, the block of the chips of a fork); square, the side of a square;
+-- frame, the board with its coordinates; grid, the grid of Split.priorityGrid when the row shown
+-- is by priority; and chips, the chips placed (see place_chips). args: screen_w, screen_h, px (the sizes in pixels, as Layout keeps them),
 -- text_first (the book above or on the left), text (its room along the split, from
 -- Split.textLength), count (how many buttons the row shown has) and, for a row by priority,
 -- navigation (how many of them step along the line), drawer (whether the drawer of the buttons
@@ -255,7 +255,7 @@ function Split.rects(args)
         rects.notation, rects.buttons = place_controls(axis, controls, px, args.count)
     end
     rects.controls = controls
-    return rects, square, frame, grid, chips
+    return { rects = rects, square = square, frame = frame, grid = grid, chips = chips }
 end
 
 -- Buttons by priority ---------------------------------------------------------------------------

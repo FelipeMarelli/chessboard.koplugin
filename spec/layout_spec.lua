@@ -1082,7 +1082,7 @@ test("split, the rects with the strips of coordinates leave those of the split a
     function()
         local layout = themed({ 632, 840 })
         layout:setSplit(true)
-        local split = layout:splitRects()
+        local split = layout:splitRects().rects
         local rects = layout:rects()
         assert(rects ~= split and rects.files and not split.files, "the split rects changed")
         eq(rects.board, split.board)

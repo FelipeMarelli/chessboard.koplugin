@@ -14,7 +14,7 @@ local PORTRAIT, LANDSCAPE = Splits.PORTRAIT, Splits.LANDSCAPE
 -- The x of every edge between the columns of the grid of buttons of a split layout, its left and
 -- right edges too, as a set.
 local function column_edges(layout)
-    local _, _, _, grid = layout:splitRects()
+    local grid = layout:splitRects().grid
     local edges = { [grid.left] = true }
     for column = 1, grid.columns do
         local cell = Split.cell(grid, column, 1)
@@ -146,7 +146,7 @@ test("split, each chip spans the fewest columns of the grid that hold the widest
     function()
         for _, case in ipairs({ { LANDSCAPE, "smallest" }, { LANDSCAPE }, { PORTRAIT } }) do
             local layout = split(case[1], 5, 50, case[2])
-            local _, _, _, grid = layout:splitRects()
+            local grid = layout:splitRects().grid
             local chips = layout:chips()
             assert_on_columns(layout)
             eq(chips[1].rect.x, grid.left)
@@ -158,7 +158,7 @@ test("split, each chip spans the fewest columns of the grid that hold the widest
 
 test("split, a chip wider than the grid takes the whole of it", function()
     local layout = split(PORTRAIT, 2, 400)
-    local _, _, _, grid = layout:splitRects()
+    local grid = layout:splitRects().grid
     for _, chip in ipairs(layout:chips()) do
         eq({ chip.rect.x, chip.rect.x + chip.rect.w }, { grid.left, grid.right })
     end

@@ -374,23 +374,22 @@ local function kept(self)
     return keep
 end
 
--- What Split.rects gives for the state the layout is in (see Split.rects), kept.
+-- The split placed for the state the layout is in, as Split.rects gives it, kept.
 function Layout:splitRects()
     local keep = kept(self)
     if not keep.split then
         local navigation = SPLIT_NAVIGATION[self.row]
-        keep.split = { Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h,
+        keep.split = Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h,
             px = self.px, text_first = self.text_first, text = self:textLength(),
             count = #SPLIT_ROWS[self.row], navigation = navigation and #navigation,
-            drawer = self.drawer, chips = self.fork.needs, current = self.fork.current } }
+            drawer = self.drawer, chips = self.fork.needs, current = self.fork.current }
     end
-    return unpack(keep.split, 1, 5)
+    return keep.split
 end
 
 -- The board takes the biggest square that fits its part of the screen.
 function Layout:fitSplit()
-    local _, square = self:splitRects()
-    self.square = square
+    self.square = self:splitRects().square
 end
 
 -- Splits the screen (true) or takes the window back over the page (false), with the main row.
@@ -517,7 +516,7 @@ end
 -- whole screen.
 function Layout:readerRect()
     if self.open and self.split then
-        return self:splitRects().reader
+        return self:splitRects().rects.reader
     end
 end
 
@@ -572,12 +571,12 @@ end
 -- The rects of the window while split: those of Split.rects, in a table of their own so that
 -- those kept by splitRects stay as they are, and the strips of coordinates.
 local function split_rects(self)
-    local split, _, frame = self:splitRects()
+    local split = self:splitRects()
     local rects = {}
-    for name, rect in pairs(split) do
+    for name, rect in pairs(split.rects) do
         rects[name] = rect
     end
-    add_gutters(rects, frame, self.px.gutter)
+    add_gutters(rects, split.frame, self.px.gutter)
     return rects
 end
 
@@ -681,13 +680,13 @@ end
 
 -- The buttons of the row shown while split, in a grid beside the board.
 local function split_buttons(self)
-    local rects, _, _, grid = self:splitRects()
-    if grid then
-        return by_priority(self, grid)
+    local split = self:splitRects()
+    if split.grid then
+        return by_priority(self, split.grid)
     end
     local ids, row = SPLIT_ROWS[self.row], ROWS[self.row]
     local list = {}
-    local cells = Split.grid(rects.buttons, #ids, self.px.split_button, self:splitAxis())
+    local cells = Split.grid(split.rects.buttons, #ids, self.px.split_button, self:splitAxis())
     for i, cell in ipairs(cells) do
         add_button(self, list, ids[i], cell)
         list[i].upper = contains_id(row.upper, ids[i]) or nil
@@ -739,8 +738,7 @@ end
 -- a fork.
 function Layout:chips()
     if self.split then
-        local _, _, _, _, chips = self:splitRects()
-        return chips or {}
+        return self:splitRects().chips or {}
     end
     local block = self:rects().chips
     if not block then
