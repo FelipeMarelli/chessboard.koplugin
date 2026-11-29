@@ -41,6 +41,28 @@ local function top_widget()
     return stack[#stack].widget
 end
 
+-- The button of the dialog shown on top whose text is label, found among its widgets.
+local function dialog_button(label)
+    local pending = { top_widget() }
+    while #pending > 0 do
+        local widget = table.remove(pending)
+        if widget.text == label and widget.callback then
+            return widget
+        end
+        for _, child in ipairs(widget) do
+            pending[#pending + 1] = child
+        end
+    end
+end
+
+-- Taps the button of the dialog shown on top whose text is label, as a finger would, once the
+-- dialog is painted, forgetting the repaints so far.
+local function answer_dialog(t, label)
+    UIManager:forceRePaint()
+    t.repaints = {}
+    t:tapRect(dialog_button(I18n.t(label)).dimen)
+end
+
 -- Saves the screen as it is now.
 function SelfTest:save(name)
     self.shots = self.shots + 1
@@ -287,11 +309,13 @@ local function same_rect(a, b)
     return a.x == b.x and a.y == b.y and a.w == b.w and a.h == b.h
 end
 
--- How many of the repaints asked for since they were last forgotten were of rect.
-function SelfTest:repaintsOf(rect)
+-- How many of the repaints asked for since they were last forgotten were of rect, and with that
+-- kind of refresh when one is given.
+function SelfTest:repaintsOf(rect, refresh)
     local count = 0
     for _, r in ipairs(self.repaints) do
-        count = count + ((not r.full and same_rect(r, rect)) and 1 or 0)
+        local kind = refresh == nil or r.refresh == refresh
+        count = count + ((not r.full and kind and same_rect(r, rect)) and 1 or 0)
     end
     return count
 end
@@ -836,16 +860,36 @@ local function reset(t, plugin)
         t:shot("played")
         tap_buttons(t, plugin, "more")
         tap_buttons(t, plugin, "reset")
+    end)
+    step(function()
+        t:shot("reset_asks")
+        t:check("reset asks first, saying how many moves go",
+            top_widget().text == "Start over? The game's 2 moves are deleted.", top_widget().text)
+        answer_dialog(t, "Cancel")
+    end)
+    step(function()
+        t:check("cancelled, the moves and the selection stay and the window is not repainted",
+            session.game:size() == 2 and square_view(plugin, "g1").marks.selected
+            and t:repaintsOf(layout:rects().window) == 0 and top_widget() == plugin.ui,
+            session.game:size())
+        tap_buttons(t, plugin, "reset")
+    end)
+    step(function()
+        answer_dialog(t, "Delete")
+    end)
+    step(function()
         t:shot("reset")
         local saved = session.game:serialize()
         t:check("reset goes back to the start position, with no moves",
             saved.start == Rules.START_FEN and #saved.moves == 0, #saved.moves)
         t:check("and drops the selection",
             next(square_view(plugin, "g1").marks) == nil)
-        t:repaintedOnce("reset repaints the window once, without a flash", layout:rects().window,
-            "ui")
+        local window = layout:rects().window
+        t:check("reset repaints the window once, without a flash",
+            t:repaintsOf(window) == 1 and t:repaintsOf(window, "ui") == 1, t:repaintsOf(window))
         tap_buttons(t, plugin, "reset")
-        t:check("at the start position reset repaints nothing", #t.repaints == 0, #t.repaints)
+        t:check("at the start position reset asks nothing and repaints nothing",
+            #t.repaints == 0 and top_widget() == plugin.ui, #t.repaints)
         plugin:toggle()
     end)
     return steps
@@ -1481,28 +1525,6 @@ local function branch(t, plugin, ...)
         play_moves(t, plugin, move)
         tap_buttons(t, plugin, "backward")
     end
-end
-
--- The button of the dialog shown on top whose text is label, found among its widgets.
-local function dialog_button(label)
-    local pending = { top_widget() }
-    while #pending > 0 do
-        local widget = table.remove(pending)
-        if widget.text == label and widget.callback then
-            return widget
-        end
-        for _, child in ipairs(widget) do
-            pending[#pending + 1] = child
-        end
-    end
-end
-
--- Taps the button of the dialog shown on top whose text is label, as a finger would, once the
--- dialog is painted, forgetting the repaints so far.
-local function answer_dialog(t, label)
-    UIManager:forceRePaint()
-    t.repaints = {}
-    t:tapRect(dialog_button(I18n.t(label)).dimen)
 end
 
 -- Taps the chip of a continuation, by its number.
