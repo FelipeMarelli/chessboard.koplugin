@@ -18,7 +18,7 @@ This is the most important rule. Everything else is subordinate to it.
 
 - **One story per session.** Don't get ahead on other stories or add features nobody asked for.
 - **Pure logic and its tests first, drawing after.**
-- **Clean code, no repetition.** If a piece of code shows up twice, pull it out into a small function whose name says what it does. This also applies to the tests and to `selftest.lua`. Before each commit, reread what you wrote looking for repetition.
+- **Clean code, no repetition.** If a piece of code shows up twice, pull it out into a small function whose name says what it does. This also applies to the tests and to `selftest/`. Before each commit, reread what you wrote looking for repetition.
 - **Respect the contracts** below. Functions can be added; if you need to change a signature that another module already uses, stop and ask.
 - **Don't invent KOReader API.** Before using a function, look it up in `vendor/koreader-src/` and read how it is used.
 - **Really run the tests** and paste the real output in your report. Don't say something passes if you didn't run it.
@@ -96,7 +96,8 @@ DEPENDS ON KOREADER (no automated tests; checked with screenshots)
   store.lua           reads and writes the document settings
   prefsfile.lua       reads and writes the plugin's own preferences file
   i18n.lua            translatable texts
-  selftest.lua        interface test with synthetic taps
+  selftest/           interface test with synthetic taps: runner.lua, helpers.lua
+                      and one file per scenario
 
 ------------------------------------------------------------------------
 PURE LUA (no KOReader; all with tests in spec/)
@@ -331,7 +332,8 @@ state.new()   state.serialize(state)   state.deserialize(table)   -- -> state, w
 
 ```
 chessboard.koplugin/
-  _meta.lua  main.lua  i18n.lua  prefsfile.lua  selftest.lua
+  _meta.lua  main.lua  i18n.lua  prefsfile.lua
+  selftest/  runner.lua  helpers.lua  <scenario>.lua
   chess/     rules.lua  game.lua  LICENSE-GPL-3.0
   model/     session.lua  editor.lua  notation.lua  tree.lua  chips.lua  layout.lua  sizes.lua
              preferences.lua
@@ -414,7 +416,7 @@ The only drag, moving the window, starts with `touch` and follows with `pan` and
 ## Tests
 
 - **Logic.** `spec/*_spec.lua`, run by our own minimal runner `spec/run.lua`. Every public function in `chess/` and `model/` has tests, and every acceptance criterion that describes a behavior has at least one.
-- **Interface.** `selftest.lua` (`CHESSBOARD_SELFTEST=1`) has named scenarios (`CHESSBOARD_SCENARIO`), one or more per story. Each injects gestures, checks the resulting state and leaves `selftest.txt` and screenshots `<scenario>_<v|h>_NN_<step>.png` in `emu-data/chessboard/`. The test does not judge how things look: look at the screenshots.
+- **Interface.** `selftest/` (`CHESSBOARD_SELFTEST=1`) has named scenarios (`CHESSBOARD_SCENARIO`), one or more per story, each in a file of its own; `selftest/runner.lua` lists them and holds the synthetic gestures, and `selftest/helpers.lua` the steps and checks they share. Each injects gestures, checks the resulting state and leaves `selftest.txt` and screenshots `<scenario>_<v|h>_NN_<step>.png` in `emu-data/chessboard/`. The test does not judge how things look: look at the screenshots.
 - **Sizes.** 632×840 and 840×632 at 150 dpi, with the Nunn EPUB only. A PDF run is added only if the change touches document pagination.
 - **Real Kindle.** What can only be checked on the device (grays, ghosting, speed) is reported as not verified, never as done.
 

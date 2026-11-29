@@ -125,7 +125,7 @@ function ChessBoard:onReaderReady()
     end
     self.ui:registerTouchZones(zones)
     if os.getenv("CHESSBOARD_SELFTEST") then
-        self.selftest = require("selftest").start(self)
+        self.selftest = require("selftest/runner").start(self)
     end
 end
 

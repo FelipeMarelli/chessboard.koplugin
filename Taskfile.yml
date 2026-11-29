@@ -17,7 +17,7 @@ vars:
   # Read from the selftest itself, so a new scenario needs no change here.
   SCENARIOS:
     # The whole table, which may take more than one line.
-    sh: sed -n '/^local SCENARIOS/,/}/p' chessboard.koplugin/selftest.lua | grep -o '[a-z0-9_]* =' | tr -d ' ='
+    sh: sed -n '/^local SCENARIOS/,/}/p' chessboard.koplugin/selftest/runner.lua | grep -o '[a-z0-9_]* =' | tr -d ' ='
 
 tasks:
   default:
