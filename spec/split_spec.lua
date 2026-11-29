@@ -59,18 +59,20 @@ test("the board's part holds the smallest board and no more than the biggest, an
     .. " a quarter of the screen", function()
         local px = new(PORTRAIT).px
         local least, most = Split.textLimits(632, 840, px)
-        -- 632 across: 4 of borders, 158 of least room and 8 of gap leave a board of 462, squares
-        -- of 54; its part is 462 + 4 + 25, and leaves the book 349, more than its quarter (210).
-        eq({ least, most }, { 349, 541 })
-        eq(840 - least, panel_for(px, 54))
+        -- 632 across: 4 of borders, 158 of least room and 8 of gap on each side of it leave a
+        -- board of 454, squares of 53; its part is 454 + 4 + 25, and leaves the book 357, more
+        -- than its quarter (210).
+        eq({ least, most }, { 357, 541 })
+        eq(840 - least, panel_for(px, 53))
         eq(840 - most, panel_for(px, px.min_square))
         eq(Split.fitText(632, 840, px, 10), least)
         eq(Split.fitText(632, 840, px, 2000), most)
         eq(Split.fitText(632, 840, px, 400.4), 400)
-        -- 632 across in landscape: 4, 99 of least room and 8 leave a board of 521, squares of 61.
+        -- 632 across in landscape: 4, 99 of least room and 8 on each side of it leave a board of
+        -- 513, squares of 60.
         least, most = Split.textLimits(840, 632, px)
-        eq({ least, most }, { 293, 541 })
-        eq(840 - least, panel_for(px, 61))
+        eq({ least, most }, { 301, 541 })
+        eq(840 - least, panel_for(px, 60))
         -- A screen too narrow for anything but the smallest board: the divider has one place, past
         -- the book's quarter.
         least, most = Split.textLimits(300, 840, px)
@@ -246,6 +248,29 @@ test("split, the board gives way to the least room beside it, wherever the divid
         Splits.sweep(assert_least_room_and_lines)
     end)
 
+-- Across the split, where the board with its coordinates ends, where the room beside it starts and
+-- ends, and where the inside of the window ends.
+local function edges_across(layout)
+    local r = layout:rects()
+    local a, len = "x", "w"
+    if layout:splitAxis() == "x" then
+        a, len = "y", "h"
+    end
+    local function last(rect)
+        return rect[a] + rect[len]
+    end
+    return last(r.board_frame), r.controls[a], last(r.controls), last(r.inner)
+end
+
+test("split, the room beside the board keeps the gap from the board and from the edge of the"
+    .. " screen, wherever the divider is", function()
+        Splits.sweep(function(layout, where)
+            local board, start, finish, inside = edges_across(layout)
+            eq({ start - board, inside - finish }, { layout.px.spacing, layout.px.spacing },
+                where)
+        end)
+    end)
+
 test("split, the least room is split_room across in portrait, a row of comfortable cells and a"
     .. " line of moves in landscape", function()
         eq(Split.leastRoom(SIZES, "y"), SIZES.split_room)
@@ -270,7 +295,7 @@ test("split, on a screen too small for the least board and the least room, the b
             local across = across_and_along(layout)
             eq(layout:squareSize(), px.min_square)
             local inner_across = layout:splitAxis() == "y" and r.inner.w or r.inner.h
-            eq(across, inner_across - r.board_frame.w - px.spacing)
+            eq(across, inner_across - r.board_frame.w - 2 * px.spacing)
             assert(across < px.least_room[layout:splitAxis()], "the room is not under its least")
             for _, button in ipairs(layout:buttons()) do
                 assert(contains(r.controls, button.rect), button.id .. " out of the room")

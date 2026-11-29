@@ -65,10 +65,17 @@ local function framed(square, px)
     return FILES * square + 2 * px.gutter
 end
 
+-- How much the board leaves beside it across the split, on a screen split along axis: the least
+-- room for the moves and the buttons, with the gap on both its sides, next to the board and next
+-- to the edge of the screen, so that what is in it runs into neither.
+local function left_beside(axis, px)
+    return px.least_room[axis] + 2 * px.spacing
+end
+
 -- The biggest square of the board on a screen split along axis, whose length across the split
 -- is cross: the board leaves the room beside it its least (see place_board).
 local function biggest_square(axis, cross, px)
-    return square_in(cross - 2 * px.border - px.least_room[axis] - px.spacing, px)
+    return square_in(cross - 2 * px.border - left_beside(axis, px), px)
 end
 
 -- How long the board's part is, along the split, for a board of squares of a side: the board with
@@ -126,20 +133,20 @@ end
 
 -- The board with its coordinate strips at the start of inner across the split, centred along it,
 -- as big as fits while leaving the moves and the buttons their least room beside it
--- (px.least_room, by axis: see Split.leastRoom), and never smaller than its least size: on a
--- screen too small for both, the board keeps its least size and the room beside it gets what is
--- left. The part is never longer than the biggest board needs (see Split.textLimits), so the board
--- at its biggest fills it.
+-- (px.least_room, by axis: see Split.leastRoom) between the gaps of left_beside, and never smaller
+-- than its least size: on a screen too small for both, the board keeps its least size and the room
+-- beside it gets what is left. The part is never longer than the biggest board needs (see
+-- Split.textLimits), so the board at its biggest fills it.
 local function place_board(axis, inner, px)
     local inner_along, inner_cross = lengths(axis, inner.w, inner.h)
     local inner_a, inner_b = lengths(axis, inner.x, inner.y)
-    local room = math.min(inner_along, inner_cross - px.least_room[axis] - px.spacing)
+    local room = math.min(inner_along, inner_cross - left_beside(axis, px))
     local square = square_in(room, px)
     local side = framed(square, px)
     local frame = along(axis, inner_a + math.floor((inner_along - side) / 2), side, inner_b, side)
     local controls_b = inner_b + side + px.spacing
     local controls = along(axis, inner_a, inner_along, controls_b,
-        inner_b + inner_cross - controls_b)
+        inner_b + inner_cross - px.spacing - controls_b)
     return square, frame, controls
 end
 
