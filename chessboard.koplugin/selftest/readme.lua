@@ -3,13 +3,16 @@ local Helpers = require("selftest/helpers")
 
 local RUY_LOPEZ = Helpers.RUY_LOPEZ
 local new_steps = Helpers.newSteps
+local play_moves = Helpers.playMoves
 local tap_buttons = Helpers.tapButtons
 local tap_squares = Helpers.tapSquares
 
 -- Screenshots for the README: a board nearly as big as it gets, in the middle of the screen, with
 -- the Marshall Attack (Capablanca-Marshall, New York 1918); a selected pawn; the editor; and the
--- smallest board in a corner, to read beside it. Run it on a book in the public domain.
+-- smallest board in a corner, to read beside it; split, the tree of moves with 8...d6, the Chigorin,
+-- as a variation, back on its fork with the chips. Run it on a book in the public domain.
 local README_SHRINK_STEPS = 2
+local VARIATION = "d7d6 h2h3 c6a5"
 
 local function readme(t, plugin)
     local layout = plugin.layout
@@ -58,7 +61,9 @@ local function readme(t, plugin)
     end)
     step(function()
         t:shot("reading")
-        tap_buttons(t, plugin, "more", "split")
+        tap_buttons(t, plugin, "more", "split", "backward")
+        play_moves(t, plugin, VARIATION)
+        tap_buttons(t, plugin, "fork")
     end)
     step(function()
         t:shot("split")
