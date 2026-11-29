@@ -6,6 +6,7 @@
 -- The window is either floating over the page or split: on a part of the screen of its own, with
 -- the book on the other part (model/split.lua).
 local Chips = require("model/chips")
+local Floating = require("model/floating")
 local Rect = require("model/rect")
 local Rows = require("model/rows")
 local Split = require("model/split")
@@ -16,7 +17,6 @@ Layout.__index = Layout
 -- The reference screen of the design pixels: its short side and its long side.
 local REFERENCE_SHORT, REFERENCE_LONG = 600, 800
 
-local BOARD_SHARE = 0.6 -- of the short side of the screen, on first open
 local FILES = 8
 
 -- How many pixels of a screen a design pixel takes: as much as the reference screen grows to fit
@@ -36,10 +36,6 @@ local function optional_px(size, scale)
     return (size or 0) > 0 and Layout.px(size, scale) or 0
 end
 
-
-local function clamp(value, low, high)
-    return math.max(low, math.min(high, value))
-end
 
 -- A layout for a screen. scale: Layout.scaleFor the screen. sizes, in design pixels: row (height
 -- of the button row under the board), button (width of a button), border, margin (to the screen
@@ -90,23 +86,19 @@ function Layout.new(args)
     return self
 end
 
--- The biggest square size that fits the screen with the controls, and never under the minimum.
+-- The biggest square size of the floating window on the screen (see Floating.maxSquare).
 function Layout:maxSquare()
-    local p = self.px
-    local room_w = self.screen_w - 2 * (p.margin + p.border + p.gutter)
-    local room_h = self.screen_h - 2 * (p.margin + p.border + p.gutter) - p.notation - p.row
-    return math.max(p.min_square, math.floor(math.min(room_w, room_h) / FILES))
+    return Floating.maxSquare(self.screen_w, self.screen_h, self.px)
 end
 
--- A square size within the limits: the minimum and the biggest that fits.
+-- A square size within the limits of the floating window (see Floating.fittedSquare).
 function Layout:fittedSquare(size)
-    return clamp(size, self.px.min_square, self:maxSquare())
+    return Floating.fittedSquare(size, self.screen_w, self.screen_h, self.px)
 end
 
--- The square size the window opens with: near the share of the short side asked for.
+-- The square size the floating window opens with (see Floating.defaultSquare).
 function Layout:defaultSquare()
-    return self:fittedSquare(
-        math.floor(BOARD_SHARE * math.min(self.screen_w, self.screen_h) / FILES))
+    return Floating.defaultSquare(self.screen_w, self.screen_h, self.px)
 end
 
 -- Sets the screen size. The same size keeps the window where it is, and its size; a new one (the
@@ -133,29 +125,17 @@ function Layout:setScreen(screen_w, screen_h)
     return not same
 end
 
--- Centred, at the bottom.
+-- Puts the floating window in its default place: centred, at the bottom.
 function Layout:placeDefault()
     local w, h = self:windowSize()
-    self.x = math.floor((self.screen_w - w) / 2)
-    self.y = math.max(0, self.screen_h - self.px.margin - h)
-end
-
--- One coordinate of the window, kept on the screen and off its edge by the margin when there is
--- room for it.
-local function fit(pos, size, screen, margin)
-    if size + 2 * margin > screen then
-        margin = 0
-    end
-    return clamp(math.floor(pos + 0.5), margin, math.max(margin, screen - margin - size))
+    self.x, self.y = Floating.defaultPlace(w, h, self.screen_w, self.screen_h, self.px)
 end
 
 -- The window rect with its top left corner at x, y, or at the nearest place that keeps it on the
 -- screen.
 function Layout:fittedRect(x, y)
     local w, h = self:windowSize()
-    local margin = self.px.margin
-    return { x = fit(x, w, self.screen_w, margin), y = fit(y, h, self.screen_h, margin),
-        w = w, h = h }
+    return Floating.fitted(x, y, w, h, self.screen_w, self.screen_h, self.px.margin)
 end
 
 function Layout:moveTo(x, y)
@@ -165,26 +145,25 @@ end
 
 -- The side of the board with the strips of coordinates around it, as wide as the rows below it.
 function Layout:framedSide()
-    return FILES * self.square + 2 * self.px.gutter
+    return Floating.framedSide(self.square, self.px)
 end
 
 -- True when the row shown has upper buttons and there is room for all of them in the row under
 -- the board, at their usual width.
 function Layout:isOneRow()
     local upper = Rows.floating(self.row).upper
-    return upper ~= nil and Rows.count(self.row) * self.px.button <= self:framedSide()
+    return upper ~= nil and Floating.fitsOneRow(Rows.count(self.row), self.square, self.px)
 end
 
 -- The height of the strip of moves, or, while the row shown takes all its buttons in one row, of
 -- the gap that sets them apart from the board in its place.
 function Layout:stripHeight()
-    return self:isOneRow() and self.px.spacing or self.px.notation
+    return Floating.stripHeight(self:isOneRow(), self.px)
 end
 
+-- The width and the height of the floating window.
 function Layout:windowSize()
-    local p = self.px
-    local framed = self:framedSide()
-    return framed + 2 * p.border, framed + self:stripHeight() + p.row + 2 * p.border
+    return Floating.size(self.square, self.px, self:stripHeight())
 end
 
 -- Drops the drag going on, and shows the main row with the drawer closed.
@@ -520,26 +499,23 @@ local function split_rects(self)
     return rects
 end
 
--- The rects of the floating window.
-local function floating_rects(self)
-    local p = self.px
-    local w, h = self:windowSize()
-    local side = FILES * self.square
-    local left, top = self.x + p.border, self.y + p.border
-    local g, n = p.gutter, self:stripHeight()
-    local framed = self:framedSide()
-    local rects = {
-        window = { x = self.x, y = self.y, w = w, h = h },
-        inner = Rect.inset({ x = self.x, y = self.y, w = w, h = h }, p.border),
-        board = { x = left + g, y = top + g, w = side, h = side },
-        buttons = { x = left, y = top + framed + n, w = framed, h = p.row },
-    }
-    if n > 0 and not self:isOneRow() then
-        local strip = { x = left, y = top + framed, w = framed, h = n }
-        local forked = #self.fork.needs > 0 and not Rows.floating(self.row).upper
-        rects[forked and "chips" or "notation"] = strip
+-- What the strip of the floating window between the board and the buttons holds: "chips" on a
+-- fork, unless the row shown has upper buttons to put there; "notation" else; nil when there is
+-- no strip, or the row takes all its buttons in one row.
+local function strip_kind(self)
+    if self:stripHeight() <= 0 or self:isOneRow() then
+        return nil
     end
-    add_gutters(rects, { x = left, y = top, w = framed, h = framed }, g)
+    local forked = #self.fork.needs > 0 and not Rows.floating(self.row).upper
+    return forked and "chips" or "notation"
+end
+
+-- The rects of the floating window, with the strips of coordinates.
+local function floating_rects(self)
+    local w, h = self:windowSize()
+    local rects, frame = Floating.rects({ x = self.x, y = self.y, w = w, h = h }, self.square,
+        self.px, self:stripHeight(), strip_kind(self))
+    add_gutters(rects, frame, self.px.gutter)
     return rects
 end
 
@@ -583,18 +559,11 @@ local function add_button(self, list, id, rect)
     list[#list + 1] = { id = id, enabled = self:isEnabled(id), rect = rect }
 end
 
--- Adds to list the buttons side by side in rect: left ones from its left edge, right ones from
--- its right edge. When they do not all fit at their usual width, they are narrowed until they do.
+-- Adds to list the buttons side by side in rect, at their usual width or narrower (see
+-- Floating.placeButtons).
 local function add_buttons(self, list, rect, left, right)
-    local bw = math.min(self.px.button, math.floor(rect.w / (#left + #right)))
-    local function add(id, x)
-        add_button(self, list, id, { x = x, y = rect.y, w = bw, h = rect.h })
-    end
-    for i, id in ipairs(left) do
-        add(id, rect.x + (i - 1) * bw)
-    end
-    for i = #right, 1, -1 do
-        add(right[i], rect.x + rect.w - i * bw)
+    for _, placed in ipairs(Floating.placeButtons(rect, left, right, self.px.button)) do
+        add_button(self, list, placed.id, placed.rect)
     end
 end
 
@@ -758,8 +727,8 @@ function Layout:hit(x, y, flipped)
         return { zone = "divider" }
     end
     local board, inner = r.board, r.inner
-    x = clamp(x, inner.x, inner.x + inner.w - 1)
-    y = clamp(y, inner.y, inner.y + inner.h - 1)
+    x = Rect.clamp(x, inner.x, inner.x + inner.w - 1)
+    y = Rect.clamp(y, inner.y, inner.y + inner.h - 1)
     for _, button in ipairs(self:buttons()) do
         if Rect.hasPoint(button.rect, x, y) and button.enabled then
             return { zone = "button", button = button.id, opens = Rows.openedBy(button.id) }

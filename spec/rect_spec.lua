@@ -12,6 +12,12 @@ test("two rects are the same when every field is", function()
     eq(Rect.same(nil, a), false)
 end)
 
+test("a number is kept between two others", function()
+    eq(Rect.clamp(5, 1, 9), 5)
+    eq(Rect.clamp(0, 1, 9), 1)
+    eq(Rect.clamp(12, 1, 9), 9)
+end)
+
 local RECT = { x = 10, y = 20, w = 30, h = 40 }
 
 test("a rect has the pixels from its corner up to its width and height, not beyond", function()

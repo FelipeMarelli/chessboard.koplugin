@@ -280,8 +280,8 @@ end
 -- of them, and its cells start from the most instead of the comfortable size. Returns columns,
 -- rows, the least size of a cell (w, h), the left and right edges of the grid and its bottom
 -- (left, right, bottom), how many buttons it shows (shown; the three dots are not counted) and
--- how many it hides (hidden), and the rows of the drawer. The grid spans the width of room unless its cells are at their most; then
--- it is at the right of room.
+-- how many it hides (hidden), and the rows of the drawer. The grid spans the width of room unless
+-- its cells are at their most; then it is at the right of room.
 function Split.priorityGrid(room, px, count, navigation, all)
     local smallest = math.max(px.split_least, 1)
     local least = all and count or math.min(count, navigation + Split.LEAST_OTHERS + 1)

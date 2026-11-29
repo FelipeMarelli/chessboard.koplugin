@@ -9,6 +9,11 @@ function Rect.same(a, b)
     return a.x == b.x and a.y == b.y and a.w == b.w and a.h == b.h
 end
 
+-- A number kept between low and high.
+function Rect.clamp(value, low, high)
+    return math.max(low, math.min(high, value))
+end
+
 -- Whether the pixel at x, y is in rect.
 function Rect.hasPoint(rect, x, y)
     return x >= rect.x and x < rect.x + rect.w and y >= rect.y and y < rect.y + rect.h
