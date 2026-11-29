@@ -111,11 +111,12 @@ Theme.STATUS = {
 -- each variation of the tree, bar_width wide and bar_gap before its text, so that its depth reads
 -- as a count of bars, starting bar_inset under the top of its first line so that two variations
 -- one after another show as two; in color when the variation is on the current line. box: the
--- ground of the text, a box filling the room of the moves on the ground around it (background); the
--- same gray drawn light, so that no box shows.
+-- ground of the text, a box filling the room of the moves on the ground around it (background), in
+-- the gray of the strips of the coordinates: drawn light, white like the faces of the buttons, so
+-- that the black text has the most contrast.
 Theme.NOTATION = {
     background = Theme.GRAY.surface,
-    box = Theme.GRAY.surface,
+    box = Theme.GRAY.gutter,
     color = gray(0x00),
     off_line = gray(0x66),
     bar = gray(0x99),
@@ -154,10 +155,9 @@ Theme.SIDE = {
 
 -- The grays of the window drawn dark, by the table of Theme and the field they replace. The
 -- frame stays black, against the page. The board is darker too, but keeps the contrast of the
--- pieces: black ones on a darker square, white ones on a lighter one. The text of the moves goes on
--- a box in the gray of the strips of the coordinates, darker than the ground around it, as light
--- text on the mid gray ghosted on the Kindle; its grays are chosen to read on it (not yet tried on
--- the Kindle).
+-- pieces: black ones on a darker square, white ones on a lighter one. The box of the text of the
+-- moves is darker than the ground around it, as light text on the mid gray ghosted on the Kindle;
+-- its grays are chosen to read on it (not yet tried on the Kindle).
 local DARK_GRAY = { surface = gray(0x44), row = gray(0x44), light_square = gray(0xBB),
     dark_square = gray(0x88), gutter = gray(0x22) }
 local DARK = {

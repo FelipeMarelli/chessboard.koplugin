@@ -460,7 +460,7 @@ The only drag, moving the window, starts with `touch` and follows with `pan` and
 ### Board on electronic ink
 
 - The Kindle shows 16 grays. Tones of squares, marks and buttons are named constants in `ui/theme.lua`, provisional until tested on the device.
-- In the dark look the text of the moves (the room beside the board split, the strip floating) goes on a box in the gray of the coordinate strips, darker than the ground around it, with the corners of a chip's card; the light look has no box.
+- The text of the moves (the room beside the board split, the strip floating) goes on a box in the gray of the coordinate strips, with the corners of a chip's card: white in the light look, like the buttons, and darker than the ground around it in the dark one.
 - The marks differ by shape as well as tone: thick dark border on the selected piece, dot on an empty target, corners on a capture, a disc behind the king in check. The last move is not marked on the board; the move strip shows it in bold.
 - Whose turn it is, mate ("#") and stalemate ("½") go in the corner where the coordinate strips meet.
 
