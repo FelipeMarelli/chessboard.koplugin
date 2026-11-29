@@ -18,20 +18,19 @@ Split.TEXT_SHARE = 0.5
 Split.MIN_TEXT_SHARE = 0.25
 
 -- The least room beside the board, across the split, that the board gives way to: in portrait,
--- LEAST_COLUMNS comfortable cells side by side, so that the buttons keep their size and the tree
--- of moves room to indent; in landscape, a row of comfortable cells and LEAST_LINES lines of moves
--- over it, the gap between them included.
-Split.LEAST_COLUMNS = 3
-Split.LEAST_LINES = 2
+-- split_room of the sizes, so that the buttons keep a size to tap and the tree of moves room to
+-- indent; in landscape, a row of comfortable cells and LEAST_LINES lines of moves over it, the gap
+-- between them included.
+Split.LEAST_LINES = 1
 
 -- The least room beside the board across the split, in the design pixels of sizes (as
--- Layout.new takes them; see Split.LEAST_COLUMNS), for the axis of the split.
+-- Layout.new takes them; see Split.LEAST_LINES), for the axis of the split.
 function Split.leastRoom(sizes, axis)
-    local cell = sizes.split_cell or 0
     if axis == "y" then
-        return Split.LEAST_COLUMNS * cell
+        return sizes.split_room or 0
     end
-    return cell + (sizes.spacing or 0) + Split.LEAST_LINES * (sizes.notation or 0)
+    return (sizes.split_cell or 0) + (sizes.spacing or 0)
+        + Split.LEAST_LINES * (sizes.notation or 0)
 end
 
 -- The axis the screen is split along: "y" when it is taller than wide, else "x".
@@ -56,16 +55,21 @@ local function lengths(axis, screen_w, screen_h)
     return screen_w, screen_h
 end
 
--- The side of the smallest board, with its coordinates, that the board's part has to hold.
-local function min_framed(px)
-    return FILES * px.min_square + 2 * px.gutter
+-- The side of a square of a board with its coordinates in room pixels, never under the least.
+local function square_in(room, px)
+    return math.max(px.min_square, math.floor((room - 2 * px.gutter) / FILES))
+end
+
+-- The side of a board of squares of a side with its coordinates.
+local function framed(square, px)
+    return FILES * square + 2 * px.gutter
 end
 
 -- The least and the most room, along the split, the book can take on a screen: the board's part
 -- keeps room for the smallest board, and the book keeps its least share.
 function Split.textLimits(screen_w, screen_h, px)
     local long = lengths(Split.axis(screen_w, screen_h), screen_w, screen_h)
-    local panel = min_framed(px) + 2 * px.border + px.divider
+    local panel = framed(px.min_square, px) + 2 * px.border + px.divider
     local least = math.floor(Split.MIN_TEXT_SHARE * long + 0.5)
     return least, math.max(least, long - panel)
 end
@@ -114,11 +118,10 @@ local function place_board(axis, inner, px)
     local inner_along, inner_cross = lengths(axis, inner.w, inner.h)
     local inner_a, inner_b = lengths(axis, inner.x, inner.y)
     local room = math.min(inner_along, inner_cross - px.least_room[axis] - px.spacing)
-    local square = math.max(px.min_square, math.floor((room - 2 * px.gutter) / FILES))
-    local framed = FILES * square + 2 * px.gutter
-    local frame = along(axis, inner_a + math.floor((inner_along - framed) / 2), framed, inner_b,
-        framed)
-    local controls_b = inner_b + framed + px.spacing
+    local square = square_in(room, px)
+    local side = framed(square, px)
+    local frame = along(axis, inner_a + math.floor((inner_along - side) / 2), side, inner_b, side)
+    local controls_b = inner_b + side + px.spacing
     local controls = along(axis, inner_a, inner_along, controls_b,
         inner_b + inner_cross - controls_b)
     return square, frame, controls

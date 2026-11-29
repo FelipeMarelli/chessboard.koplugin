@@ -175,8 +175,8 @@ end)
 
 -- At the scale of each screen: a big one with design pixels as small as on the test screens has
 -- room for wider cells, as high as a line of moves more.
-test("split in landscape, under the board, the moves keep two lines as wide as the board, the board"
-    .. " at its biggest too", function()
+test("split in landscape, under the board, the moves keep the lines of the least room as wide as"
+    .. " the board, the board at its biggest too", function()
     for _, size in ipairs({ LANDSCAPE, { 1448, 1072 } }) do
         local layout = Splits.new(size)
         assert(lines_of(layout) >= Split.LEAST_LINES, "at first")
@@ -228,12 +228,13 @@ test("split, the board gives way to the least room beside it, wherever the divid
         Splits.sweep(assert_least_room_and_lines)
     end)
 
-test("split, the least room is three comfortable cells across in portrait, a row of them and two"
-    .. " lines of moves in landscape", function()
-        eq(Split.leastRoom(SIZES, "y"), 3 * SIZES.split_cell)
-        eq(Split.leastRoom(SIZES, "x"), SIZES.split_cell + SIZES.spacing + 2 * SIZES.notation)
+test("split, the least room is split_room across in portrait, a row of comfortable cells and a"
+    .. " line of moves in landscape", function()
+        eq(Split.leastRoom(SIZES, "y"), SIZES.split_room)
+        eq(Split.leastRoom(SIZES, "x"), SIZES.split_cell + SIZES.spacing + SIZES.notation)
+        eq({ Split.leastRoom(SIZES, "y"), Split.leastRoom(SIZES, "x") }, { 150, 94 })
         local layout = split(PORTRAIT)
-        eq(layout.px.least_room, { y = Layout.px(180, SCALE), x = Layout.px(120, SCALE) })
+        eq(layout.px.least_room, { y = 158, x = 99 })
     end)
 
 test("split, on a screen too small for the least board and the least room, the board keeps its"

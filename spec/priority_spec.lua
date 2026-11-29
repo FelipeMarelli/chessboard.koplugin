@@ -185,18 +185,19 @@ test("at the default split, two rows of three in portrait, one row in landscape"
         { "flip", "edit", BACK, "fork", "backward", "forward" } })
 end)
 
--- The board gives way to the least room beside it (Split.leastRoom): three comfortable cells
--- across in portrait, a row of them and two lines of moves in landscape.
-test("the board at its biggest: two rows of three in portrait, one row in landscape, with the dots",
+-- The board gives way to the least room beside it (Split.leastRoom): two columns across in
+-- portrait, a row of cells and a line of moves in landscape.
+test("the board at its biggest: three rows of two in portrait, one row in landscape, with the dots",
     function()
         local closed, open = grids(place_divider(split(PORTRAIT), "biggest"))
-        eq(closed, { { "flip", "edit", DOTS }, { "fork", "backward", "forward" } })
-        eq(open, { { "qr" }, { "float", "swap", "dark" }, { "reset", "cut", "close" },
-            { "flip", "edit", BACK }, { "fork", "backward", "forward" } })
+        eq(closed, { { "edit", DOTS }, { "flip", "fork" }, { "backward", "forward" } })
+        eq(open, { { "qr" }, { "swap", "dark" }, { "close", "float" }, { "reset", "cut" },
+            { "edit", BACK }, { "flip", "fork" }, { "backward", "forward" } })
         closed, open = grids(place_divider(split(LANDSCAPE), "biggest"))
-        eq(closed, { { "flip", "edit", "reset", DOTS, "fork", "backward", "forward" } })
-        eq(open, { { "cut", "close", "float", "swap", "dark", "qr" },
-            { "flip", "edit", "reset", BACK, "fork", "backward", "forward" } })
+        eq(closed, { { "flip", "edit", "reset", "cut", "close", "float", DOTS, "fork", "backward",
+            "forward" } })
+        eq(open, { { "swap", "dark", "qr" }, { "flip", "edit", "reset", "cut", "close", "float",
+            BACK, "fork", "backward", "forward" } })
     end)
 
 -- With the fork button among those that step along the line (E01), the least cells are six: in
@@ -211,9 +212,13 @@ test("the board at its smallest: two rows of five in portrait, two of four in la
     end)
 
 test("the grid takes at most its share of the room, unless its least cells need more", function()
-    local r = place_divider(split(PORTRAIT), "biggest"):rects()
-    assert(r.buttons.h <= Split.GRID_SHARE * r.controls.h, "more than its share")
+    -- A board a little smaller than its biggest: three columns, two rows of them in the share.
     local layout = split(PORTRAIT)
+    layout:setTextLength(385)
+    local r = layout:rects()
+    eq({ layout:splitRects().grid.columns, layout:splitRects().grid.rows }, { 3, 2 })
+    assert(r.buttons.h <= Split.GRID_SHARE * r.controls.h, "more than its share")
+    layout = split(PORTRAIT)
     r = layout:rects()
     assert(r.buttons.h > Split.GRID_SHARE * r.controls.h, "the least cells fit in the share")
     eq(#layout:buttons(), 6)
@@ -539,18 +544,31 @@ test("wherever the divider is, on any screen and either way round, the grid keep
         Splits.sweep(assert_any_room)
     end)
 
+-- In landscape the least room is a row of cells and a line of moves; the drawer, open, takes the
+-- line and needs a row of its own over the grid, so the cells are as high as half the room.
 test("the sweep reaches the least room beside the board, where the cells keep their comfortable"
-    .. " size", function()
+    .. " size in portrait, and in landscape are as big as the grid and its drawer fit", function()
         for _, size in ipairs(Splits.SWEEP) do
             local layout = place_divider(split(size), "biggest")
             local r, axis = layout:rects(), layout:splitAxis()
             local across = axis == "y" and r.controls.w or r.controls.h
             local least = layout.px.least_room[axis]
-            assert(across >= least and across < least + 8, size[1] .. "x" .. size[2] .. ": room "
-                .. across .. ", least " .. least)
+            local where = size[1] .. "x" .. size[2] .. ": "
+            assert(across >= least and across < least + 8, where .. "room " .. across
+                .. ", least " .. least)
+            local grid = layout:splitRects().grid
+            local rows = grid.rows + grid.drawer_rows
             for _, button in ipairs(layout:buttons()) do
-                assert(math.min(button.rect.w, button.rect.h) >= layout.px.split_cell,
-                    size[1] .. "x" .. size[2] .. ": " .. button.id .. " smaller than comfortable")
+                local side = math.min(button.rect.w, button.rect.h)
+                if axis == "y" then
+                    assert(side >= layout.px.split_cell, where .. button.id
+                        .. " smaller than comfortable")
+                else
+                    assert(side >= layout.px.split_least, where .. button.id .. " too small")
+                    assert(rows * (button.rect.h + 1) > across, where .. button.id
+                        .. " could be bigger")
+                end
             end
+            assert(rows * grid.h <= r.controls.h, where .. "the drawer does not fit")
         end
     end)

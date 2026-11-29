@@ -46,8 +46,9 @@ end
 -- takes it, and between the board and its buttons while split; 0 or nil for none), divider (how
 -- thick the divider of the split is), split_button (the biggest side of a button while split; 0
 -- or nil for no limit), split_cell (the comfortable side of a button by priority while split, the
--- least before a column of them is dropped, and what the least room beside the board is made of:
--- see Split.leastRoom), split_least (the least side of a button while split), chip (the
+-- least before a column of them is dropped, and what the least room beside the board in landscape
+-- is made of: see Split.leastRoom), split_room (the least room beside the board in portrait),
+-- split_least (the least side of a button while split), chip (the
 -- height of a row of the chips of a fork while split) and chip_pad (the least room on each side of
 -- the text of a chip).
 function Layout.new(args)
