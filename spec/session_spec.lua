@@ -442,13 +442,29 @@ test("Edit: the tool buttons choose a piece or the eraser, the others show light
     eq(session:view().unchosen, { king = true, rook = true, bishop = true, knight = true,
         pawn = true, erase = true })
     session:toggleColor()
-    eq(session:view().tool_pieces.queen, "q")
     eq(session:view().unchosen.queen, nil)
     eq(session:chooseTool("erase"), true)
     eq(session:view().edit.piece, "erase")
     eq(session:view().unchosen.erase, nil)
     eq(session:view().unchosen.queen, true)
 end)
+
+test("Edit: the piece buttons always show White's pieces; a tap puts one of the color chosen",
+    function()
+        local session = editing_empty()
+        local white = session:view().tool_pieces
+        session:toggleColor()
+        eq(session:view().edit.color, "b")
+        eq(session:view().tool_pieces, white)
+        eq(session:chooseTool("knight"), true)
+        eq(session:view().edit.piece, "n")
+        eq(session:view().tool_pieces.knight, "N")
+        eq(session:tapSquare(Rules.squareFromName("d4")).changed, true)
+        eq(piece_on(session, "d4"), "n")
+        session:toggleColor()
+        eq({ session:view().edit.piece, session:view().unchosen.knight }, { "n", nil })
+        eq(session:view().tool_pieces, white)
+    end)
 
 test("Edit: out of the editor no button is a piece or lighter", function()
     local view = session_at():view()

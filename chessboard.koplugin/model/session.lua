@@ -188,13 +188,14 @@ function Session:chooseTool(id)
     return self:choosePiece(tool)
 end
 
--- The piece each piece button of the editor puts now, in the color chosen; and the tool buttons
--- not chosen while another one is, so that the chosen one stands out.
+-- The piece each piece button of the editor shows: always White's, whatever the color chosen,
+-- which the color button alone shows; and the tool buttons not chosen while another one is, so
+-- that the chosen one stands out, in either color.
 local function tools_view(editor)
     local pieces, unchosen, chosen = {}, {}, editor:tool()
     for id, tool in pairs(TOOL_BUTTONS) do
         local put = tool == Editor.ERASER and tool or colored(tool, editor:turn())
-        pieces[id] = put ~= Editor.ERASER and put or nil
+        pieces[id] = put ~= Editor.ERASER and colored(tool, "w") or nil
         unchosen[id] = (chosen ~= nil and put ~= chosen) or nil
     end
     return pieces, unchosen
@@ -491,8 +492,8 @@ end
 -- whose turn it is, how the game stands, its last move and the ones before it, the chips of a fork
 -- (see chips), and which buttons can be used: "fork" shows the hidden chips of a fork or goes back
 -- to the last fork, "cut" deletes the variation the position shown is in. While editing, see
--- edit_view: tool_pieces has the piece each piece button of the editor puts, and unchosen the tool
--- buttons to draw lighter.
+-- edit_view: tool_pieces has the piece each piece button of the editor shows (White's, in either
+-- color), and unchosen the tool buttons to draw lighter.
 function Session:view()
     if self.editor then
         return edit_view(self)

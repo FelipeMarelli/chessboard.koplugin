@@ -42,6 +42,8 @@ local function edit(t, plugin)
         tap_buttons(t, plugin, "color", "king")
         tap_squares(t, plugin, "e8")
         t:shot("black-king")
+        t:check("with Black chosen the palette shows White's pieces, and puts a black one",
+            square_view(plugin, "e8").piece == "k" and session:view().tool_pieces.king == "K")
         tap_buttons(t, plugin, "color")
         t:shot("placed")
         tap_buttons(t, plugin, "back")

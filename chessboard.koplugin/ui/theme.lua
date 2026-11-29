@@ -38,7 +38,8 @@ Theme.GRAY.row = Theme.GRAY.surface
 -- its side. Its icon, in ink, takes the share icon of the card, so a big button looks like a small
 -- one, only bigger. A button held down has its card in down and its icon in down_ink. stroke:
 -- lines drawn by hand in a button, as thick as those of the icons. tray: the ground of the bare
--- buttons, the pieces of the editor, which must show black pieces as well as white ones. The icon
+-- buttons, the pieces of the editor, always White's (the color button alone shows the color
+-- chosen): the ground of the rows, in either look, so that they show on no box. The icon
 -- of a button that would do nothing is lightened by the share disabled; those of the tools of the
 -- editor not chosen by unchosen, so that the chosen one stands out.
 Theme.BUTTON = {
@@ -161,7 +162,7 @@ local DARK_GRAY = { surface = gray(0x44), row = gray(0x44), light_square = gray(
     dark_square = gray(0x88), gutter = gray(0x22) }
 local DARK = {
     GRAY = DARK_GRAY,
-    BUTTON = { ground = gray(0x44), tray = gray(0xAA), face = gray(0x22), ink = gray(0xFF),
+    BUTTON = { ground = gray(0x44), tray = DARK_GRAY.surface, face = gray(0x22), ink = gray(0xFF),
         down = gray(0x88), down_ink = gray(0xFF) },
     DIVIDER = { held = gray(0x88), grip = gray(0xBB) },
     MARK = { selected = gray(0x00), target = gray(0x22), capture = gray(0x22),
