@@ -307,6 +307,37 @@ test("the editor's buttons split are as they were: all of them, in order, in a g
     eq(layout:setDrawer(true), false)
 end)
 
+test("a grid that hides none has rows for all its buttons, its cells from their most down",
+    function()
+        local px = { split_cell = 60, split_button = 80, split_least = 39, notation = 26,
+            spacing = 8 }
+        local room = { x = 0, y = 0, w = 180, h = 400 }
+        local some = Split.priorityGrid(room, px, 10, 0)
+        eq({ some.columns, some.rows, some.w, some.shown, some.hidden }, { 3, 2, 60, 5, 5 })
+        local all = Split.priorityGrid(room, px, 10, 0, true)
+        eq({ all.columns, all.rows, all.w, all.h, all.shown, all.hidden, all.drawer_rows },
+            { 2, 5, 80, 73, 10, 0, 0 })
+        eq({ all.left, all.right }, { 20, 180 })
+    end)
+
+test("wherever the divider is, on any screen and either way round, the editor's buttons split all"
+    .. " show, apart, inside the room beside the board, no smaller than the least", function()
+        Splits.sweep(function(layout, where)
+            local buttons = layout:buttons()
+            eq(#buttons, 10, where)
+            local room = layout:rects().controls
+            for i, button in ipairs(buttons) do
+                local rect = button.rect
+                assert(contains(room, rect), where .. button.id .. " out of the room")
+                assert(math.min(rect.w, rect.h) >= layout.px.split_least,
+                    where .. button.id .. " small")
+                for j = i + 1, #buttons do
+                    assert(not overlap(rect, buttons[j].rect), where .. button.id)
+                end
+            end
+        end, function(layout) layout:showRow("edit") end)
+    end)
+
 -- Any room ----------------------------------------------------------------------------------------
 
 -- Every id once in a list, and nothing else.

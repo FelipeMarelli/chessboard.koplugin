@@ -42,43 +42,6 @@ local function drag(layout, rect, dx, dy)
     return layout:endDrag(x + dx, y + dy)
 end
 
--- Grid ----------------------------------------------------------------------------------------
-
-test("a grid takes as many columns as make its cells biggest", function()
-    eq(Split.grid({ x = 0, y = 0, w = 300, h = 100 }, 3), {
-        { x = 0, y = 0, w = 100, h = 100 }, { x = 100, y = 0, w = 100, h = 100 },
-        { x = 200, y = 0, w = 100, h = 100 } })
-    local column = Split.grid({ x = 10, y = 20, w = 100, h = 300 }, 3)
-    eq(column[1], { x = 10, y = 20, w = 100, h = 100 })
-    eq(column[3], { x = 10, y = 220, w = 100, h = 100 })
-end)
-
-test("the cells of a grid are apart, inside it, and the grid is centred", function()
-    local rect = { x = 5, y = 7, w = 230, h = 373 }
-    local cells = Split.grid(rect, 10)
-    eq(#cells, 10)
-    for i, cell in ipairs(cells) do
-        assert(contains(rect, cell), "cell " .. i .. " out")
-        for j = i + 1, #cells do
-            assert(not overlap(cell, cells[j]), "cells " .. i .. " and " .. j)
-        end
-    end
-    local right = cells[3].x + cells[3].w
-    assert(math.abs((cells[1].x - rect.x) - (rect.x + rect.w - right)) <= 1, "not centred")
-end)
-
-test("the cells of a grid are no bigger than the most asked for", function()
-    local cells = Split.grid({ x = 0, y = 0, w = 300, h = 100 }, 3, 60)
-    eq(cells[1], { x = 60, y = 20, w = 60, h = 60 })
-    eq(cells[3], { x = 180, y = 20, w = 60, h = 60 })
-end)
-
-test("split, a grid goes to the foot of its room, and in portrait to the right", function()
-    local rect = { x = 0, y = 0, w = 300, h = 100 }
-    eq(Split.grid(rect, 3, 60, "y")[1], { x = 120, y = 40, w = 60, h = 60 })
-    eq(Split.grid(rect, 3, 60, "x")[1], { x = 60, y = 40, w = 60, h = 60 })
-end)
-
 -- Limits of the divider ----------------------------------------------------------------------
 
 test("the axis of the split is the long side of the screen", function()
@@ -197,13 +160,16 @@ test("split, the moves take the room above the buttons, wherever the divider is"
     end
 end)
 
+-- The lines of moves the split screen keeps beside the board in portrait.
+local PORTRAIT_LINES = 3
+
 test("split in portrait, beside the board, the moves keep three lines, the board at its biggest"
     .. " too", function()
     for _, size in ipairs({ PORTRAIT, { 1072, 1448 } }) do
         local layout = split(size)
-        assert(lines_of(layout) >= Split.NOTATION_LINES.y, "at first")
+        assert(lines_of(layout) >= PORTRAIT_LINES, "at first")
         drag(layout, layout:rects().divider, 0, -800)
-        assert(lines_of(layout) >= Split.NOTATION_LINES.y, "the board at its biggest")
+        assert(lines_of(layout) >= PORTRAIT_LINES, "the board at its biggest")
     end
 end)
 

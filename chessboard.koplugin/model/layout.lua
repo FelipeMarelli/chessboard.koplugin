@@ -42,21 +42,22 @@ local ROWS = {
 }
 local OPENS = { size = "size", edit = "edit", more = "more" }
 
--- The buttons of each row while split, beside the board. "swap" puts the book and the board the
--- other way round, and "float" takes the window back over the page. The eye has no page under the
--- board to show, and the window is moved and sized by the divider. The main row is by priority
--- (Split.priorityGrid): those that fit at a comfortable size show, the rest go in a drawer behind
--- the three dots; the others show all their buttons in a grid that makes them smaller, from the
--- top left.
+-- The buttons of each row while split, beside the board, by priority (Split.priorityGrid). "swap"
+-- puts the book and the board the other way round, and "float" takes the window back over the
+-- page. The eye has no page under the board to show, and the window is moved and sized by the
+-- divider. In the main row those that fit at a comfortable size show, the rest go in a drawer
+-- behind the three dots; the editor's shows all its buttons (SPLIT_SHOWS_ALL).
 local SPLIT_ROWS = {
     main = { "forward", "backward", "fork", "flip", "edit", "reset", "cut", "close", "float",
         "swap", "dark", "qr" },
     edit = { "color", "king", "queen", "rook", "bishop", "knight", "pawn", BACK_BUTTON, "clear",
         "erase" },
 }
--- The rows by priority while split, with their buttons that step along the line, from the left:
--- they go at the right end of the bottom row of the grid.
-local SPLIT_NAVIGATION = { main = { "fork", "backward", "forward" } }
+-- The buttons of each row while split that step along the line, from the left: they go at the
+-- right end of the bottom row of the grid.
+local SPLIT_NAVIGATION = { main = { "fork", "backward", "forward" }, edit = {} }
+-- The rows that hide none of their buttons while split.
+local SPLIT_SHOWS_ALL = { edit = true }
 -- The three dots that open the drawer, and the back button they turn into, which closes it.
 local OPEN_DRAWER, CLOSE_DRAWER = "open_drawer", "close_drawer"
 
@@ -378,11 +379,10 @@ end
 function Layout:splitRects()
     local keep = kept(self)
     if not keep.split then
-        local navigation = SPLIT_NAVIGATION[self.row]
         keep.split = Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h,
             px = self.px, text_first = self.text_first, text = self:textLength(),
-            count = #SPLIT_ROWS[self.row], navigation = navigation and #navigation,
-            drawer = self.drawer, chips = self.fork.needs, current = self.fork.current }
+            count = #SPLIT_ROWS[self.row], navigation = #SPLIT_NAVIGATION[self.row],
+            all = SPLIT_SHOWS_ALL[self.row], drawer = self.drawer, chips = self.fork.needs, current = self.fork.current }
     end
     return keep.split
 end
@@ -658,13 +658,17 @@ local function add_buttons(self, list, rect, left, right)
     end
 end
 
--- The buttons of a row by priority while split (Split.arrange): those that show in the grid by
--- priority, the three dots, or the back button they turn into, and, open, those of the drawer.
-local function by_priority(self, grid)
+-- The buttons of the row shown while split, by priority in the grid beside the board
+-- (Split.arrange): those that show in the grid, the three dots, or the back button they turn
+-- into, and, open, those of the drawer. The upper ones of the row (see ROWS) are marked upper.
+local function split_buttons(self)
+    local grid = self:splitRects().grid
+    local upper = ROWS[self.row].upper
     local placed = Split.arrange(grid, SPLIT_ROWS[self.row], SPLIT_NAVIGATION[self.row])
     local list = {}
     local function add(id, at)
         add_button(self, list, id, Split.cell(grid, at.column, at.row))
+        list[#list].upper = contains_id(upper, id) or nil
     end
     for _, at in ipairs(placed.shown) do
         add(at.id, at)
@@ -678,26 +682,9 @@ local function by_priority(self, grid)
     return list
 end
 
--- The buttons of the row shown while split, in a grid beside the board.
-local function split_buttons(self)
-    local split = self:splitRects()
-    if split.grid then
-        return by_priority(self, split.grid)
-    end
-    local ids, row = SPLIT_ROWS[self.row], ROWS[self.row]
-    local list = {}
-    local cells = Split.grid(split.rects.buttons, #ids, self.px.split_button, self:splitAxis())
-    for i, cell in ipairs(cells) do
-        add_button(self, list, ids[i], cell)
-        list[i].upper = contains_id(row.upper, ids[i]) or nil
-    end
-    return list
-end
-
 -- Every button of the row shown, with its id, its rect and whether it is enabled: those of the
 -- row under the board from left to right, then the upper ones (see ROWS), marked upper wherever
--- they go. Split, those of the grid beside the board (for the main row, by priority: see
--- by_priority).
+-- they go. Split, those of the grid beside the board (see split_buttons).
 function Layout:buttons()
     if self.split then
         return split_buttons(self)
