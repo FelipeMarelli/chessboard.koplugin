@@ -124,11 +124,23 @@ local function line_sizes()
     return sizes_of(Theme.px(Theme.SIZES.notation))
 end
 
--- The sizes of the parts on the room of the moves (room as layout:movesRoom gives it), their
--- measure, and the room as the session takes it (see session:notationLines).
+-- The box the moves are written on, in the room of the moves (room as layout:movesRoom gives it):
+-- all of it; or, when it has ends (split, over a grid of buttons as wide as it), from the card of
+-- the button of its first end to the card of its last, so that it lines up with the buttons.
+local function box_of(room)
+    local rect = room.rect
+    if not room.ends then
+        return rect
+    end
+    local first, last = Kit.card(room.ends[1]), Kit.card(room.ends[2])
+    return { x = first.x, y = rect.y, w = last.x + last.w - first.x, h = rect.h }
+end
+
+-- The sizes of the parts on the room of the moves, their measure, and the room as the session
+-- takes it (see session:notationLines): as wide as its box, inside the pad at both ends.
 local function measured(room)
     local sizes = sizes_of(room.line)
-    return sizes, measurer(sizes), { width = room.rect.w - 2 * sizes.pad, rows = room.rows,
+    return sizes, measurer(sizes), { width = box_of(room).w - 2 * sizes.pad, rows = room.rows,
         indent = sizes.indent, tree = room.tree, bar = sizes.bar }
 end
 
@@ -160,20 +172,22 @@ local function paint_bars(bb, row, bars, left)
     end
 end
 
--- Paints the room of the moves, a box on its ground, with its lines (see Strip.lines), one under
--- another from its top, each from its left and its indent after its bars, inside the pad at both
--- ends.
+-- Paints the room of the moves on its ground, split on its box (see box_of; the strip floating has
+-- none), with its lines (see Strip.lines), one under another from its top, each from the left of
+-- the box and its indent after its bars, inside the pad at both ends.
 function Strip.paint(bb, room, session)
-    local rect = room.rect
-    Kit.fill(bb, rect, Theme.NOTATION.background)
-    Kit.box(bb, rect, Theme.NOTATION.box)
+    local box = box_of(room)
+    Kit.fill(bb, room.rect, Theme.NOTATION.background)
+    if room.ends then
+        Kit.box(bb, box, Theme.NOTATION.box)
+    end
     local lines, sizes, width_of = Strip.lines(room, session)
-    local left = rect.x + sizes.pad
+    local left = box.x + sizes.pad
     for i, line in ipairs(lines) do
-        local row = { x = rect.x, y = rect.y + (i - 1) * room.line, w = rect.w, h = room.line }
+        local row = { x = box.x, y = box.y + (i - 1) * room.line, w = box.w, h = room.line }
         paint_bars(bb, row, line.bars, left)
         paint_parts(bb, row, line.parts, sizes, width_of, left + line.indent,
-            rect.x + rect.w - sizes.pad)
+            box.x + box.w - sizes.pad)
     end
 end
 

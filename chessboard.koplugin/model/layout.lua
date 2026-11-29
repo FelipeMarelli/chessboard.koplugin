@@ -536,15 +536,22 @@ end
 
 -- The room of the moves, when the window has one (rects().notation): rect, line (how high a line
 -- of moves is: as the strip under the board, or as the room when it is lower), rows (how many
--- whole lines fit in it, at least one) and tree (whether it shows the tree of moves, as it does
--- split, or the current line, as the strip under the board does).
+-- whole lines fit in it, at least one), tree (whether it shows the tree of moves, as it does
+-- split, or the current line, as the strip under the board does) and, split, ends: the cells at
+-- the two ends of the bottom row of the grid of buttons under it, as wide as it, so that what is
+-- drawn in it can line up with what is drawn in them.
 function Layout:movesRoom()
     local rect = self:rects().notation
     if not rect then
         return nil
     end
     local line = math.max(1, math.min(rect.h, self.px.notation))
-    return { rect = rect, line = line, rows = math.floor(rect.h / line), tree = self.split }
+    local room = { rect = rect, line = line, rows = math.floor(rect.h / line), tree = self.split }
+    if self.split then
+        local grid = self:splitRects().grid
+        room.ends = { Split.cell(grid, 1, 1), Split.cell(grid, grid.columns, 1) }
+    end
+    return room
 end
 
 local function concat(a, b)

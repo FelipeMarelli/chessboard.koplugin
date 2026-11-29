@@ -75,7 +75,7 @@ local function rounded(bb, rect, radius, color)
 end
 
 -- The card of a button: a square as big as fits in its cell leaving Theme.BUTTON.gap around it.
-local function card_of(cell)
+function Kit.card(cell)
     local side = math.min(cell.w, cell.h) - 2 * Theme.px(Theme.BUTTON.gap)
     local x, y = Rect.centred(cell, side, side)
     return { x = x, y = y, w = side, h = side }
@@ -86,7 +86,7 @@ function Kit.iconSide(cell, bare)
     if bare then
         return math.min(cell.h, cell.w - 2 * Theme.px(Theme.BUTTON.gap))
     end
-    return math.floor(card_of(cell).w * Theme.BUTTON.icon + 0.5)
+    return math.floor(Kit.card(cell).w * Theme.BUTTON.icon + 0.5)
 end
 
 -- A button in the cell its row gives it: a card on the ground of the row, with its content painted
@@ -100,7 +100,7 @@ function Kit.button(bb, cell, look, paint_face)
     local under = look.bare and ground or (look.down and style.down or style.face)
     Kit.fill(bb, cell, ground)
     if not look.bare then
-        local card = card_of(cell)
+        local card = Kit.card(cell)
         rounded(bb, card, radius_of(card.w), under)
     end
     paint_face(bb, cell, look.down and style.down_ink or style.ink)

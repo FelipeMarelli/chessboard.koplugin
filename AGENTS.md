@@ -233,7 +233,8 @@ layout:serialize()         layout.deserialize(table, screen)
 layout:preferences()       layout:usePreferences(table)   -- the choices kept across books
 layout:setDrawer(open)     layout:isDrawerOpen()          -- split, the buttons behind the dots
 layout:movesRoom()         -- -> nil | { rect = <rects().notation>, line = height of a line,
-                           --          rows = whole lines in it, tree = whether split }
+                           --          rows = whole lines in it, tree = whether split,
+                           --          ends = split, the cells at the ends of the grid's bottom row }
 ```
 
 - `sizes` carries design pixels defined in `model/sizes.lua` (`Theme.SIZES` in `ui/`), and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip), `spacing` (gap between the board and a row that takes the place of the strip; split, on both sides of the room beside the board, next to the board and next to the edge of the screen), `divider`, `split_button`, `split_cell` (comfortable side of a split button), `split_room` (least room beside the split board in portrait), `split_least`, `chip` (height of a row of chips, split) and `chip_pad` (least room on each side of a chip's text).
@@ -460,7 +461,7 @@ The only drag, moving the window, starts with `touch` and follows with `pan` and
 ### Board on electronic ink
 
 - The Kindle shows 16 grays. Tones of squares, marks and buttons are named constants in `ui/theme.lua`, provisional until tested on the device.
-- The text of the moves (the room beside the board split, the strip floating) goes on a box in the gray of the coordinate strips, with the corners of a chip's card: white in the light look, like the buttons, and darker than the ground around it in the dark one.
+- The text of the moves in the room beside the board split (not the strip floating) goes on a box in the gray of the coordinate strips, with the corners of a chip's card: white in the light look, like the buttons, and darker than the ground around it in the dark one. Split, the box runs from the card of the first button of the grid's bottom row to that of the last (`movesRoom().ends`), so that it lines up with the buttons.
 - The marks differ by shape as well as tone: thick dark border on the selected piece, dot on an empty target, corners on a capture, a disc behind the king in check. The last move is not marked on the board; the move strip shows it in bold.
 - Whose turn it is, mate ("#") and stalemate ("½") go in the corner where the coordinate strips meet.
 

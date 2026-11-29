@@ -271,14 +271,19 @@ local function sides(rect)
 end
 
 -- The moves and the block of the chips, those there are, as wide as the grid of buttons under
--- them: from the left of its first column to the right of its last one.
+-- them: from the left of its first column to the right of its last one, the cells of whose bottom
+-- row are the ends of the room of the moves.
 local function assert_as_wide_as_grid(layout, where)
     local r, grid = layout:rects(), layout:splitRects().grid
-    local edges = { Split.cell(grid, 1, 1).x, sides(Split.cell(grid, grid.columns, 1))[2] }
+    local first, last = Split.cell(grid, 1, 1), Split.cell(grid, grid.columns, 1)
+    local edges = { first.x, sides(last)[2] }
     for _, part in ipairs({ "notation", "chips" }) do
         if r[part] then
             eq(sides(r[part]), edges, where .. part)
         end
+    end
+    if r.notation then
+        eq(layout:movesRoom().ends, { first, last }, where .. "the ends of the moves")
     end
 end
 
@@ -287,3 +292,9 @@ test("wherever the divider is, on any screen and either way round, the moves and
         Splits.sweep(assert_as_wide_as_grid, function(layout) forked(layout, 3, 90) end)
         Splits.sweep(assert_as_wide_as_grid, function(layout) layout:showRow("edit") end)
     end)
+
+test("floating, the room of the moves has no ends to line up with", function()
+    local room = floating(PORTRAIT):movesRoom()
+    assert(room, "no room of the moves")
+    eq(room.ends, nil)
+end)
