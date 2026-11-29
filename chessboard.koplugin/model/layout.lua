@@ -7,6 +7,7 @@
 -- the book on the other part (model/split.lua).
 local Chips = require("model/chips")
 local Rect = require("model/rect")
+local Rows = require("model/rows")
 local Split = require("model/split")
 
 local Layout = {}
@@ -17,62 +18,6 @@ local REFERENCE_SHORT, REFERENCE_LONG = 600, 800
 
 local BOARD_SHARE = 0.6 -- of the short side of the screen, on first open
 local FILES = 8
-
--- The rows of buttons under the board, by name. Each has its buttons from the left edge and from
--- the right edge, in order. The main row shows first; a button of OPENS shows another row instead
--- of acting, and the back button of any row shows the main one again. "peek" hides the window
--- while the finger is on it; "move" is the one to drag the window by; "fork" goes back to the last
--- fork of the line of moves, and "backward" and "forward" step along it; "more" opens a row with
--- the buttons used less often, among them "cut", which deletes the variation shown, "qr", which
--- shows the game as a QR code that opens it on lichess, and "close". A row with upper buttons puts
--- them after the others when they all fit there at their usual width, and the window has no strip
--- of moves while it shows; else, from the left, in the place of the strip.
-local MAIN_ROW = "main"
-local MOVE_BUTTON = "move"
-local PEEK_BUTTON = "peek"
-local BACK_BUTTON = "back"
-local ROWS = {
-    main = { left = { PEEK_BUTTON, MOVE_BUTTON, "flip", "edit", "more" },
-        right = { "forward", "backward", "fork" } },
-    more = { left = { BACK_BUTTON, "size", "reset", "cut", "split", "qr", "dark" },
-        right = { "close" } },
-    size = { left = { BACK_BUTTON, "smaller", "bigger" }, right = {} },
-    edit = { left = { BACK_BUTTON, "clear", "erase" }, right = {},
-        upper = { "color", "king", "queen", "rook", "bishop", "knight", "pawn" } },
-}
-local OPENS = { size = "size", edit = "edit", more = "more" }
-
--- The buttons of each row while split, beside the board, by priority (Split.priorityGrid). "swap"
--- puts the book and the board the other way round, and "float" takes the window back over the
--- page. The eye has no page under the board to show, and the window is moved and sized by the
--- divider. In the main row those that fit at a comfortable size show, the rest go in a drawer
--- behind the three dots; the editor's shows all its buttons (SPLIT_SHOWS_ALL).
-local SPLIT_ROWS = {
-    main = { "forward", "backward", "fork", "flip", "edit", "reset", "cut", "close", "float",
-        "swap", "dark", "qr" },
-    edit = { "color", "king", "queen", "rook", "bishop", "knight", "pawn", BACK_BUTTON, "clear",
-        "erase" },
-}
--- The buttons of each row while split that step along the line, from the left: they go at the
--- right end of the bottom row of the grid.
-local SPLIT_NAVIGATION = { main = { "fork", "backward", "forward" }, edit = {} }
--- The rows that hide none of their buttons while split.
-local SPLIT_SHOWS_ALL = { edit = true }
--- The three dots that open the drawer, and the back button they turn into, which closes it.
-local OPEN_DRAWER, CLOSE_DRAWER = "open_drawer", "close_drawer"
-
--- Buttons that resize the board, with how many steps each takes. Each is disabled at the limit it
--- goes towards.
-local RESIZES = { smaller = -1, bigger = 1 }
-
-local function contains_id(ids, id)
-    for _, each in ipairs(ids or {}) do
-        if each == id then
-            return true
-        end
-    end
-    return false
-end
 
 -- How many pixels of a screen a design pixel takes: as much as the reference screen grows to fit
 -- in it, by its short and long sides, so turning the screen does not change it.
@@ -136,7 +81,7 @@ function Layout.new(args)
     }
     self.fork = { needs = {}, current = 0 }
     self.open = false
-    self.row = MAIN_ROW
+    self.row = Rows.MAIN
     self.split = false
     self.drawer = false
     self.text_first = true
@@ -226,9 +171,8 @@ end
 -- True when the row shown has upper buttons and there is room for all of them in the row under
 -- the board, at their usual width.
 function Layout:isOneRow()
-    local row = ROWS[self.row]
-    local count = #row.left + #row.right + #(row.upper or {})
-    return row.upper ~= nil and count * self.px.button <= self:framedSide()
+    local upper = Rows.floating(self.row).upper
+    return upper ~= nil and Rows.count(self.row) * self.px.button <= self:framedSide()
 end
 
 -- The height of the strip of moves, or, while the row shown takes all its buttons in one row, of
@@ -246,7 +190,7 @@ end
 -- Drops the drag going on, and shows the main row with the drawer closed.
 local function back_to_main(self)
     self.drag = nil
-    self.row = MAIN_ROW
+    self.row = Rows.MAIN
     self.drawer = false
 end
 
@@ -379,10 +323,11 @@ end
 function Layout:splitRects()
     local keep = kept(self)
     if not keep.split then
+        local row = Rows.split(self.row)
         keep.split = Split.rects{ screen_w = self.screen_w, screen_h = self.screen_h,
             px = self.px, text_first = self.text_first, text = self:textLength(),
-            count = #SPLIT_ROWS[self.row], navigation = #SPLIT_NAVIGATION[self.row],
-            all = SPLIT_SHOWS_ALL[self.row], drawer = self.drawer, chips = self.fork.needs, current = self.fork.current }
+            count = #row.ids, navigation = #row.navigation, all = row.all, drawer = self.drawer,
+            chips = self.fork.needs, current = self.fork.current }
     end
     return keep.split
 end
@@ -449,7 +394,7 @@ end
 -- priority that hides some. True when it changed.
 function Layout:setDrawer(open)
     open = open and true or false
-    if open == self.drawer or (open and not self:button(OPEN_DRAWER)) then
+    if open == self.drawer or (open and not self:button(Rows.OPEN_DRAWER)) then
         return false
     end
     self.drawer = open
@@ -526,11 +471,11 @@ function Layout:shownRow()
 end
 
 -- Shows a row of buttons by its name. The window is shorter while a row fits in one line (see
--- ROWS), and is kept on the screen when it grows back. Returns whether the window changed size, or
--- its buttons their place while split (they take more or less room from the moves), and whether
--- it grew.
+-- model/rows.lua), and is kept on the screen when it grows back. Returns whether the window
+-- changed size, or its buttons their place while split (they take more or less room from the
+-- moves), and whether it grew.
 function Layout:showRow(name)
-    assert(ROWS[name] and (SPLIT_ROWS[name] or not self.split), "no such row")
+    assert(Rows.floating(name) and (Rows.split(name) or not self.split), "no such row")
     local _, before = self:windowSize()
     local buttons = self:rects().buttons
     self.row = name
@@ -541,14 +486,9 @@ function Layout:showRow(name)
     return after ~= before or moved, after > before
 end
 
--- The name of the row a button shows when tapped, or nil when the button acts instead.
-function Layout.rowOpenedBy(id)
-    return OPENS[id] or (id == BACK_BUTTON and MAIN_ROW or nil)
-end
-
 -- False for a button that would do nothing now, such as shrinking a board at its minimum.
 function Layout:isEnabled(id)
-    local steps = RESIZES[id]
+    local steps = Rows.resizeSteps(id)
     return steps == nil or self:canResize(steps)
 end
 
@@ -596,7 +536,7 @@ local function floating_rects(self)
     }
     if n > 0 and not self:isOneRow() then
         local strip = { x = left, y = top + framed, w = framed, h = n }
-        local forked = #self.fork.needs > 0 and not ROWS[self.row].upper
+        local forked = #self.fork.needs > 0 and not Rows.floating(self.row).upper
         rects[forked and "chips" or "notation"] = strip
     end
     add_gutters(rects, { x = left, y = top, w = framed, h = framed }, g)
@@ -660,21 +600,22 @@ end
 
 -- The buttons of the row shown while split, by priority in the grid beside the board
 -- (Split.arrange): those that show in the grid, the three dots, or the back button they turn
--- into, and, open, those of the drawer. The upper ones of the row (see ROWS) are marked upper.
+-- into, and, open, those of the drawer. The upper ones of the row (see model/rows.lua) are marked
+-- upper.
 local function split_buttons(self)
     local grid = self:splitRects().grid
-    local upper = ROWS[self.row].upper
-    local placed = Split.arrange(grid, SPLIT_ROWS[self.row], SPLIT_NAVIGATION[self.row])
+    local row = Rows.split(self.row)
+    local placed = Split.arrange(grid, row.ids, row.navigation)
     local list = {}
     local function add(id, at)
         add_button(self, list, id, Split.cell(grid, at.column, at.row))
-        list[#list].upper = contains_id(upper, id) or nil
+        list[#list].upper = Rows.isUpper(self.row, id) or nil
     end
     for _, at in ipairs(placed.shown) do
         add(at.id, at)
     end
     if placed.more then
-        add(self.drawer and CLOSE_DRAWER or OPEN_DRAWER, placed.more)
+        add(self.drawer and Rows.CLOSE_DRAWER or Rows.OPEN_DRAWER, placed.more)
     end
     for _, at in ipairs(self.drawer and placed.drawer or {}) do
         add(at.id, at)
@@ -683,14 +624,14 @@ local function split_buttons(self)
 end
 
 -- Every button of the row shown, with its id, its rect and whether it is enabled: those of the
--- row under the board from left to right, then the upper ones (see ROWS), marked upper wherever
--- they go. Split, those of the grid beside the board (see split_buttons).
+-- row under the board from left to right, then the upper ones (see model/rows.lua), marked upper
+-- wherever they go. Split, those of the grid beside the board (see split_buttons).
 function Layout:buttons()
     if self.split then
         return split_buttons(self)
     end
     local rects = self:rects()
-    local row = ROWS[self.row]
+    local row = Rows.floating(self.row)
     local left, upper = row.left, row.upper
     if upper and not rects.notation then
         left, upper = concat(left, upper), nil
@@ -701,7 +642,7 @@ function Layout:buttons()
         add_buttons(self, list, rects.notation, upper, {})
     end
     for _, button in ipairs(list) do
-        button.upper = contains_id(row.upper, button.id) or nil
+        button.upper = Rows.isUpper(self.row, button.id) or nil
     end
     return list
 end
@@ -821,7 +762,7 @@ function Layout:hit(x, y, flipped)
     y = clamp(y, inner.y, inner.y + inner.h - 1)
     for _, button in ipairs(self:buttons()) do
         if Rect.hasPoint(button.rect, x, y) and button.enabled then
-            return { zone = "button", button = button.id, opens = Layout.rowOpenedBy(button.id) }
+            return { zone = "button", button = button.id, opens = Rows.openedBy(button.id) }
         end
     end
     for _, chip in ipairs(self:chips()) do
@@ -858,9 +799,9 @@ function Layout:startDrag(x, y, flipped, locked)
         self.drag = nil
         return false
     end
-    local moves = not locked and hit.button == MOVE_BUTTON
+    local moves = not locked and hit.button == Rows.MOVE
     self.drag = { x = x, y = y, moves = moves, divides = not locked and hit.zone == "divider",
-        hides = hit.button == PEEK_BUTTON }
+        hides = hit.button == Rows.PEEK }
     return true
 end
 
@@ -888,7 +829,7 @@ end
 -- The id of the button held down to drag the window, so that it can be marked while the finger is
 -- on it; nil when no drag that moves the window is going on.
 function Layout:pressedButton()
-    return drag_is(self, "moves") and MOVE_BUTTON or nil
+    return drag_is(self, "moves") and Rows.MOVE or nil
 end
 
 -- Where the window would be if the finger, now at x, y, were lifted: a window rect, kept on the

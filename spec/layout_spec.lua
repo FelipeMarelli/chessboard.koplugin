@@ -742,17 +742,9 @@ test("H05 C1: the size button, in the more row, shows the size row: back, smalle
         eq(ids_of(layout), MAIN_ROW)
     end)
 
-test("H05 C2: only the buttons that show a row open one, and back always opens the main row",
-    function()
-        eq(Layout.rowOpenedBy("size"), "size")
-        eq(Layout.rowOpenedBy("edit"), "edit")
-        eq(Layout.rowOpenedBy("more"), "more")
-        eq(Layout.rowOpenedBy("back"), "main")
-        for _, id in ipairs({ "move", "flip", "close", "smaller", "bigger", "nothing" }) do
-            eq(Layout.rowOpenedBy(id), nil, id)
-        end
-        assert(not pcall(Layout.showRow, new(632, 840), "nothing"), "an unknown row was shown")
-    end)
+test("H05 C2: an unknown row is not shown", function()
+    assert(not pcall(Layout.showRow, new(632, 840), "nothing"), "an unknown row was shown")
+end)
 
 test("H05 C3: each step changes the side of the squares by the size step, and the corner stays",
     function()

@@ -277,10 +277,10 @@ end
 -- before a column is dropped), split_button (the most; 0 for no limit) and split_least (the least
 -- side of a cell). Its cells are as big as fit, from the comfortable size down to the least, with
 -- room left for a line of moves and for the drawer. With all, it hides none: it has rows for all
--- of them, and its cells start from the most instead of the comfortable size. Returns columns, rows, the least size of a
--- cell (w, h), the left and right edges of the grid and its bottom (left, right, bottom), how many
--- buttons it shows (shown; the three dots are not counted) and how many it hides (hidden), and the
--- rows of the drawer. The grid spans the width of room unless its cells are at their most; then
+-- of them, and its cells start from the most instead of the comfortable size. Returns columns,
+-- rows, the least size of a cell (w, h), the left and right edges of the grid and its bottom
+-- (left, right, bottom), how many buttons it shows (shown; the three dots are not counted) and
+-- how many it hides (hidden), and the rows of the drawer. The grid spans the width of room unless its cells are at their most; then
 -- it is at the right of room.
 function Split.priorityGrid(room, px, count, navigation, all)
     local smallest = math.max(px.split_least, 1)
