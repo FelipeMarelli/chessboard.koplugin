@@ -192,14 +192,17 @@ test("split, under the biggest board in landscape the chips take the place of th
     assert_hits(layout)
 end)
 
-test("split, with the drawer open over all the room the chips do not show", function()
-    local layout = split(PORTRAIT, 3, 50)
-    layout:setDrawer(true)
-    eq(layout:chips(), {})
-    eq(layout:rects().chips, nil)
-    layout:setDrawer(false)
-    eq(#layout:chips(), 3)
-end)
+test("split, with the drawer open the chips do not show, and closing it shows them as before",
+    function()
+        for _, size in ipairs({ PORTRAIT, LANDSCAPE }) do
+            local layout = split(size, 3, 50)
+            local before = layout:chips()
+            eq(layout:setDrawer(true), true)
+            eq({ layout:chips(), layout:rects().chips }, { {} })
+            layout:setDrawer(false)
+            eq(layout:chips(), before)
+        end
+    end)
 
 -- Any room ----------------------------------------------------------------------------------------
 
@@ -239,8 +242,8 @@ local function assert_chips(layout, where)
     assert_hits(layout, where)
 end
 
--- The chips of a fork wherever the divider is, closed (the current one always shows) and with the
--- drawer open.
+-- The chips of a fork wherever the divider is, closed (the current one always shows), and none
+-- with the drawer open.
 local function assert_fork(layout, where)
     local shown = {}
     for _, index in ipairs(indexes(layout)) do
@@ -250,7 +253,7 @@ local function assert_fork(layout, where)
     assert(shown[current], where .. "the current chip is not shown")
     assert_chips(layout, where)
     if layout:setDrawer(true) then
-        assert_chips(layout, where .. "drawer ")
+        eq(layout:chips(), {}, where .. "chips with the drawer open")
         layout:setDrawer(false)
     end
 end

@@ -203,7 +203,8 @@ local function board_fills_part(layout)
 end
 
 -- The steps that take the screenshots of the split screen at each place of the divider, closed
--- and with the drawer open when some buttons are hidden, named after name.
+-- and with the drawer open when some buttons are hidden (and then no moves nor chips), named after
+-- name.
 local function shots_at_places(t, plugin, step, name)
     local layout = plugin.layout
     for _, place in ipairs(divider_places(layout)) do
@@ -223,6 +224,8 @@ local function shots_at_places(t, plugin, step, name)
         step(function()
             if layout:isDrawerOpen() then
                 t:shot(name .. "_" .. place[1] .. "_drawer")
+                t:check("with the drawer open neither the moves nor the chips show",
+                    layout:movesRoom() == nil and #layout:chips() == 0)
                 tap_buttons(t, plugin, "close_drawer")
             end
         end)

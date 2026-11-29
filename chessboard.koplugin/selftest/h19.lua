@@ -77,6 +77,7 @@ local function h19(t, plugin)
             t.dots))
         t:check("the drawer has the other buttons", layout:button("qr") and layout:button("close"),
             shown_ids(layout))
+        t:check("the moves do not show while it is open", layout:movesRoom() == nil)
         tap_buttons(t, plugin, "dark")
     end)
     step(function()
@@ -88,7 +89,7 @@ local function h19(t, plugin)
     end)
     step(function()
         UIManager:forceRePaint()
-        t:check("closed, the room beside the board is as it was",
+        t:check("closed, the room beside the board is as it was, the moves too",
             differences(t.grid, grab(layout:rects().controls)) == 0)
         tap_buttons(t, plugin, "open_drawer")
         drag_divider(t, layout, layout:splitAxis() == "y" and -60 or 60)

@@ -295,7 +295,7 @@ for _, case in ipairs({ { "in a variation", function() end },
             Splits.sweep(function(layout, where)
                 assert_room(layout, session, where)
                 if layout:setDrawer(true) then
-                    assert_room(layout, session, where .. "drawer ")
+                    eq(layout:movesRoom(), nil, where .. "the moves with the drawer open")
                     layout:setDrawer(false)
                 end
             end, function(layout) layout:setChips(chips_from(session)) end)

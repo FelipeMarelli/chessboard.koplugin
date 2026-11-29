@@ -282,32 +282,35 @@ test("with every button showing there is no drawer to open", function()
     eq(split(PORTRAIT):setDrawer(false), false)
 end)
 
-test("the drawer opens over the moves, which keep the room above it", function()
-    local layout = split(LANDSCAPE)
-    local closed = layout:rects()
-    layout:setDrawer(true)
-    local open = layout:rects()
-    eq(open.controls, closed.controls)
-    assert(open.buttons.h > closed.buttons.h, "the buttons did not grow")
-    eq(open.notation.y, closed.notation.y)
-    eq(open.notation.y + open.notation.h + layout.px.spacing, open.buttons.y)
+test("with the drawer open the moves do not show: the room above the buttons is empty", function()
+    for _, size in ipairs({ PORTRAIT, LANDSCAPE }) do
+        local layout = split(size)
+        local closed = layout:rects()
+        layout:setDrawer(true)
+        local open = layout:rects()
+        eq(open.controls, closed.controls)
+        assert(open.buttons.h > closed.buttons.h, "the buttons did not grow")
+        eq({ open.notation, layout:movesRoom() }, {})
+        assert(contains(open.controls, open.buttons), "out of the room beside the board")
+    end
 end)
 
-test("opening and closing the drawer changes only the buttons and the moves", function()
-    local layout = split(LANDSCAPE)
-    local closed = layout:rects()
-    layout:setDrawer(true)
-    local open = layout:rects()
-    for key, rect in pairs(closed) do
-        if key ~= "buttons" and key ~= "notation" then
-            eq(open[key], rect, key)
+test("opening and closing the drawer changes only the buttons and the moves, and closing it shows"
+    .. " the moves as before", function()
+        local layout = split(LANDSCAPE)
+        local closed = layout:rects()
+        local room = layout:movesRoom()
+        layout:setDrawer(true)
+        local open = layout:rects()
+        for key, rect in pairs(closed) do
+            if key ~= "buttons" and key ~= "notation" then
+                eq(open[key], rect, key)
+            end
         end
-    end
-    for _, rects in ipairs({ closed, open }) do
-        assert(contains(rects.controls, rects.buttons) and contains(rects.controls, rects.notation),
-            "out of the room beside the board")
-    end
-end)
+        layout:setDrawer(false)
+        eq(layout:rects(), closed)
+        eq(layout:movesRoom(), room)
+    end)
 
 -- The drawer open, and closed by something done to the window.
 local function closes_drawer(name, act)
@@ -534,8 +537,12 @@ local function assert_any_room(layout, where)
     eq(table.remove(open, #shown), BACK, where .. "back in place of the dots")
     assert(same_set(open, PRIORITY),
         where .. "not every button in the grid or the drawer: " .. table.concat(open, " "))
-    assert_apart_and_inside(layout:buttons(), layout:rects().controls, least, where .. "drawer ")
+    r = layout:rects()
+    assert_apart_and_inside(layout:buttons(), r.controls, least, where .. "drawer ")
     assert_block(layout, where .. "drawer ")
+    eq({ r.notation, r.chips, layout:movesRoom() }, {}, where .. "moves with the drawer open")
+    assert(contains(r.controls, r.buttons), where .. "the drawer out of the room")
+    assert(not overlap(r.buttons, r.board_frame), where .. "the drawer on the board")
     layout:setDrawer(false)
 end
 
@@ -544,8 +551,8 @@ test("wherever the divider is, on any screen and either way round, the grid keep
         Splits.sweep(assert_any_room)
     end)
 
--- In landscape the least room is a row of cells and a line of moves; the drawer, open, takes the
--- line and needs a row of its own over the grid, so the cells are as high as half the room.
+-- In landscape the least room is a row of cells and a line of moves; the drawer, open, needs a row
+-- of its own over the grid where the line was, so the cells are as high as half the room.
 test("the sweep reaches the least room beside the board, where the cells keep their comfortable"
     .. " size in portrait, and in landscape are as big as the grid and its drawer fit", function()
         for _, size in ipairs(Splits.SWEEP) do

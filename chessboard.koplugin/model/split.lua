@@ -183,7 +183,7 @@ end
 -- than a line of moves. Each chip spans the fewest columns of the grid that hold the widest one,
 -- so that its edges are those of the cells under it; each row fills from the left. Returns the
 -- chips placed (see Chips.place), the block of their rows and its top; none when there are no
--- chips or no room for them, as with the drawer open over it all.
+-- chips or no room for them.
 local function place_chips(controls, grid, px, args, top)
     local needs = args.chips or {}
     local bottom = top - px.spacing
@@ -201,14 +201,18 @@ local function place_chips(controls, grid, px, args, top)
     return placed, block, block.y
 end
 
--- The buttons by priority at the foot of the room beside the board, the drawer above them when
--- open (rows of the same cells), the chips of a fork above them (see place_chips), and the moves
--- over the room left above it all, when a line fits.
+-- The buttons by priority at the foot of the room beside the board, the chips of a fork above them
+-- (see place_chips), and the moves over the room left above it all, when a line fits. With the
+-- drawer open, its rows of the same cells right above the grid, and neither moves nor chips: the
+-- room above the drawer is left empty.
 local function place_by_priority(controls, px, row)
     local grid = Split.priorityGrid(controls, px, row.count, row.navigation, row.all)
     local rows = grid.rows + (row.drawer and grid.drawer_rows or 0)
     local top = controls.y + controls.h - rows * grid.h
     local buttons = Rect.band(controls, top, controls.y + controls.h)
+    if row.drawer then
+        return nil, buttons, grid
+    end
     local chips, block
     chips, block, top = place_chips(controls, grid, px, row, top)
     local moves = Rect.band(controls, controls.y, top - px.spacing)
@@ -247,9 +251,9 @@ end
 --
 -- The main row while split shows as many buttons as fit at a comfortable size, the ones of most
 -- priority, in a grid at the foot of the room beside the board; when not all fit, the last cell
--- has the three dots, which open a drawer with the others right above the grid, over the moves. A
--- row that hides none, as the editor's, shows them all in the same grid, its cells up to their
--- most instead of the comfortable size.
+-- has the three dots, which open a drawer with the others right above the grid, in place of the
+-- moves. A row that hides none, as the editor's, shows them all in the same grid, its cells up to
+-- their most instead of the comfortable size.
 
 -- The most of the height of its room the grid takes, unless it needs more for its least cells.
 Split.GRID_SHARE = 1 / 3
