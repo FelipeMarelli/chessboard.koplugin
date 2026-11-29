@@ -2,18 +2,16 @@
 -- it with a second tap, and the marks that go with that.
 local Editor = require("model/editor")
 local Export = require("model/export")
-local Notation = require("model/notation")
 local Rules = require("chess/rules")
-local Tree = require("model/tree")
+local Scoresheet = require("model/scoresheet")
 
 local Session = {}
 Session.__index = Session
 
--- chips_shown: whether the chips of the position shown, when it is a fork, are shown (see
--- Session:chips); a game given on a fork does not show them.
+-- sheet: the moves of the game as the window shows them (model/scoresheet.lua).
 function Session.new(game)
-    return setmetatable({ game = game, is_flipped = false, is_dark = false, chips_shown = false },
-        Session)
+    return setmetatable({ game = game, sheet = Scoresheet.new(game), is_flipped = false,
+        is_dark = false }, Session)
 end
 
 -- Switches between the window drawn light and drawn dark. Returns whether it changed.
@@ -78,42 +76,11 @@ local function forget_choice(self)
     self.pending = nil
 end
 
--- A new game started: the tree shown in the room of the moves starts again from its first line.
--- first_line, the first line of the tree shown, is kept across positions so that the lines do not
--- jump while the current one stays among them (see settleLines); it is forgotten only here, on a
--- reset and when the game starts from an edited position, and is nil in a new session.
-local function started(self)
-    self.first_line = nil
-end
-
 -- After the position shown changed: drops the selection and a pending promotion, and shows the
--- chips of a fork or not, by how it was reached. Going on (forward, playing a move, a chip, the
--- fork button, a cut) shows them; going back does not, so that stepping back along the line does
--- not look like a call to choose a move. What was worked out for the position before is dropped
--- (see kept).
+-- chips of a fork or not, by how it was reached (see Scoresheet:moved).
 local function moved(self, shows_chips)
     forget_choice(self)
-    self.chips_shown = shows_chips
-    self.kept = nil
-end
-
--- What is worked out for the position shown, kept until it changes, as the layout and the drawing
--- ask for it on every placing and every paint: its chips, its tree of moves, its moves for the
--- strip and the lines of moves drawn last. The game only changes its tree when the position shown
--- changes too (see moved; a position given by the game is another table after it started again).
-local function kept(self)
-    local position = self.game:position()
-    if not self.kept or self.kept.position ~= position then
-        self.kept = { position = position }
-    end
-    return self.kept
-end
-
--- The tree of moves of the game (see game:tree), kept for the position shown.
-local function tree_of(self)
-    local now = kept(self)
-    now.tree = now.tree or self.game:tree()
-    return now.tree
+    self.sheet:moved(shows_chips)
 end
 
 local function play(self, move)
@@ -246,8 +213,7 @@ function Session:finishEdit()
     local position = editor:isChanged() and editor:result()
     if position then
         assert(self.game:reset(Rules.toFen(position)))
-        self.chips_shown = false
-        started(self)
+        self.sheet:started()
     end
     return true
 end
@@ -346,7 +312,7 @@ function Session:reset()
     end
     assert(self.game:reset())
     moved(self, false)
-    started(self)
+    self.sheet:started()
     return true
 end
 
@@ -354,12 +320,6 @@ end
 -- why when it is longer than max characters (see Export.lichessUrl).
 function Session:lichessUrl(max)
     return Export.lichessUrl(self.game, max)
-end
-
--- Whether the moves of a game are written with their numbers: only when it started from the usual
--- position, as the book's would not match otherwise.
-local function is_numbered(game)
-    return game:startFen() == Rules.START_FEN
 end
 
 -- The game's step for each way to go along the line, and whether the chips of a fork reached by
@@ -372,28 +332,6 @@ local STEPS = {
     fork = { "backToFork", true },
 }
 
--- The chips of the position shown as Session:chips gives them when shown, or nil off a fork, kept
--- for the position shown (false there off a fork).
-local function fork_chips(self)
-    local now = kept(self)
-    if now.chips == nil then
-        local moves, current = self.game:continuations()
-        now.chips = #moves > 1
-            and { moves = moves, current = current, numbered = is_numbered(self.game) } or false
-    end
-    return now.chips or nil
-end
-
--- Whether the position shown has more than one continuation.
-local function is_fork(self)
-    return fork_chips(self) ~= nil
-end
-
--- Whether the fork button shows the hidden chips of the position shown, instead of going back.
-local function shows_hidden_chips(self)
-    return not self.chips_shown and is_fork(self)
-end
-
 -- Goes along the line: "back", "forward" (along the current line, past forks), "start", "end"
 -- (of the current line) or "fork" (back to the last position with more than one continuation;
 -- see game:backToFork). It drops the selection and a pending promotion. Returns whether the
@@ -401,8 +339,8 @@ end
 -- hidden, "fork" only shows them, and returns true.
 function Session:navigate(direction)
     local step = assert(STEPS[direction], "no such direction")
-    if direction == "fork" and shows_hidden_chips(self) then
-        self.chips_shown = true
+    if direction == "fork" and self.sheet:hidesChips() then
+        self.sheet:showChips()
         return true
     end
     if not self.game[step[1]](self.game) then
@@ -412,21 +350,12 @@ function Session:navigate(direction)
     return true
 end
 
--- Whether the fork button does something: shows the hidden chips of the position shown, or goes
--- back to a fork behind it.
-local function can_fork(self)
-    return shows_hidden_chips(self) or self.game:canBackToFork()
-end
-
--- The chips of the position shown when it is a fork: { moves, current, numbered }, the
--- continuations as game:continuations gives them, the number of the one of the current line and
--- whether to write move numbers. Nil off a fork, while editing, and when hidden: a fork reached
--- going back, or the one of a game just given, shows none until the fork button shows them.
+-- The chips of the position shown when it is a fork (see Scoresheet:chips); nil while editing.
 function Session:chips()
-    if self.editor or not self.chips_shown then
+    if self.editor then
         return nil
     end
-    return fork_chips(self)
+    return self.sheet:chips()
 end
 
 -- A tap on a chip, by its number among the continuations: it enters that one, which becomes the
@@ -519,26 +448,6 @@ local function squares_of(position)
     return squares
 end
 
--- The most moves the strip can show: more than fit in the widest window, or in the lines of moves
--- beside the board while split.
-local NOTATION_MOVES = 40
-
--- The moves of the current line around the position shown, for the strip under the board (see
--- model/notation.lua), kept for the position shown: the last ones up to it and the next ones,
--- each one with alternatives marked and the first of the variation the position shown is in
--- opening it (see Tree.currentLine), current the index of the one that led to it (0 at the
--- start), with move numbers only when the game started from the usual position.
-local function notation_of(self)
-    local now = kept(self)
-    if not now.notation then
-        local line, current = Tree.currentLine(tree_of(self))
-        local first = math.max(1, current - NOTATION_MOVES + 1)
-        now.notation = { moves = { unpack(line, first, math.min(#line, current + NOTATION_MOVES)) },
-            current = current - first + 1, numbered = is_numbered(self.game) }
-    end
-    return now.notation
-end
-
 -- While editing: the pieces put so far, the chosen color as the side to move, no marks and no
 -- moves.
 local function edit_view(self)
@@ -559,63 +468,23 @@ local function edit_view(self)
     }
 end
 
--- What tells one room of the moves from another, for the lines kept for it.
-local function room_key(room)
-    local bar = room.bar or {}
-    return table.concat({ room.width, room.rows, room.indent or 0, tostring(room.tree),
-        bar.width or 0, bar.gap or 0 }, ",")
-end
-
--- The lines of moves a room of the moves shows (see Session:notationLines), and the first line of
--- the tree shown when it shows the tree, from first, the one shown before (see Tree.window).
-local function lines_for(self, width_of, room, first)
-    local list, moves = {}, tree_of(self)
-    if room.tree and Tree.hasVariations(moves) then
-        local all, current = Tree.lines(moves, is_numbered(self.game), width_of, room.width,
-            room.indent, room.bar)
-        first = Tree.window(#all, current, room.rows, first)
-        return { unpack(all, first, first + room.rows - 1) }, first
-    end
-    local notation = notation_of(self)
-    for i, parts in ipairs(Notation.lines(notation.moves, notation.numbered, width_of,
-            room.width, room.rows, notation.current)) do
-        list[i] = { indent = 0, parts = parts, bars = {} }
-    end
-    return list, first
-end
-
 -- Settles the lines of moves a room of the moves shows after a change (see
--- Session:notationLines): the first line of the tree shown moves only when the current one would
--- leave the lines shown, and the lines are kept for the position shown and the room until either
--- changes. Called when something changed, before the window is painted; returns the lines.
+-- Scoresheet:settleLines); none while editing. Called when something changed, before the window
+-- is painted; returns the lines.
 function Session:settleLines(width_of, room)
     if self.editor then
         return {}
     end
-    local list, first = lines_for(self, width_of, room, self.first_line)
-    self.first_line = first
-    kept(self).lines = { key = room_key(room), width_of = width_of, list = list }
-    return list
+    return self.sheet:settleLines(width_of, room)
 end
 
--- The lines of moves the room of the moves shows, each { indent, parts, bars } as model/tree.lua
--- gives them: in room.rows lines room.width wide, parts as wide as width_of says. With room.tree,
--- the tree of moves, indented by room.indent a depth, with the bars of its variations room.bar =
--- { width, gap } (see Tree.lines), in whole lines around the one with the current move: those
--- shown before while it stays among them (see Tree.window). Else, and for a game with no
--- variations, the moves of the current line that fit (see Notation.lines). None while editing.
--- It changes nothing, to be called while painting: the lines settled for the position shown and
--- the room (see settleLines), or else worked out from the first line settled last.
+-- The lines of moves the room of the moves shows (see Scoresheet:notationLines); none while
+-- editing. It changes nothing, to be called while painting.
 function Session:notationLines(width_of, room)
     if self.editor then
         return {}
     end
-    local now = self.kept
-    local settled = now and now.position == self.game:position() and now.lines
-    if settled and settled.key == room_key(room) and settled.width_of == width_of then
-        return settled.list
-    end
-    return (lines_for(self, width_of, room, self.first_line))
+    return self.sheet:notationLines(width_of, room)
 end
 
 -- What there is to draw: each square with its piece, its marks and whether it is a light one,
@@ -638,14 +507,14 @@ function Session:view()
         turn = Rules.turn(position),
         status = Rules.status(position),
         last_move = last_move,
-        notation = notation_of(self),
+        notation = self.sheet:notation(),
         promotion = promotion_view(self.pending, position),
         flipped = self.is_flipped,
         dark = self.is_dark,
         chips = self:chips(),
         buttons = { close = true, flip = true, reset = true,
             backward = self.game:canBack(), forward = self.game:canForward(),
-            fork = can_fork(self), cut = self.game:canDeleteVariation() },
+            fork = self.sheet:canFork(), cut = self.game:canDeleteVariation() },
         tool_pieces = {},
         unchosen = {},
     }
