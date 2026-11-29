@@ -129,23 +129,41 @@ local function repaint_if(self, changed)
     end
 end
 
+-- Asks, with a line of text, before an action that deletes something: Delete runs it, as the
+-- button tapped would; Cancel leaves the window as it was, unpainted.
+local function ask_before(self, text, name, action)
+    UIManager:show(ConfirmBox:new{
+        text = text,
+        ok_text = I18n.t("Delete"),
+        cancel_text = I18n.t("Cancel"),
+        ok_callback = function() self:run(name, action) end,
+    })
+end
+
 local function delete_variation(self)
     repaint_if(self, self.session:deleteVariation())
 end
 
--- Asks before deleting the variation the position shown is in, naming it as the session words
--- it; only Delete deletes it. Cancelling leaves the window as it was, unpainted.
-local function confirm_cut(self)
+-- Asks before deleting the variation the position shown is in, naming it as the session words it.
+local function cut(self)
     local deletion = self.session:deletion()
-    if not deletion then
-        return
+    if deletion then
+        ask_before(self, I18n.template(deletion.text, deletion.moves, deletion.count), "cut",
+            delete_variation)
     end
-    UIManager:show(ConfirmBox:new{
-        text = I18n.template(deletion.text, deletion.moves, deletion.count),
-        ok_text = I18n.t("Delete"),
-        cancel_text = I18n.t("Cancel"),
-        ok_callback = function() self:run("cut", delete_variation) end,
-    })
+end
+
+local function start_over(self)
+    repaint_if(self, self.session:reset())
+end
+
+-- Asks before starting over when that deletes moves, saying how many; else starts over at once.
+local function reset(self)
+    local resetting = self.session:resetting()
+    if not resetting then
+        return start_over(self)
+    end
+    ask_before(self, I18n.template(resetting.text, resetting.count), "reset", start_over)
 end
 
 local ACTIONS = {
@@ -154,11 +172,11 @@ local ACTIONS = {
         self.session:flip()
         self:refresh(self.layout:dirtyRect())
     end,
-    reset = function(self) repaint_if(self, self.session:reset()) end,
+    reset = reset,
     backward = function(self) repaint_if(self, self.session:navigate("back")) end,
     forward = function(self) repaint_if(self, self.session:navigate("forward")) end,
     fork = function(self) repaint_if(self, self.session:navigate("fork")) end,
-    cut = confirm_cut,
+    cut = cut,
     smaller = function(self) resize(self, -1) end,
     bigger = function(self) resize(self, 1) end,
     split = function(self) split(self, true) end,
