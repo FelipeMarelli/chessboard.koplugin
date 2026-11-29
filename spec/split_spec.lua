@@ -49,15 +49,33 @@ test("the axis of the split is the long side of the screen", function()
     eq(Split.axis(840, 632), "x")
 end)
 
-test("the book keeps a quarter of the screen, and the board room for its smallest size",
-    function()
+-- How long the board's part is, along the split, for a board of squares of a side: the board
+-- with its coordinates, the borders and the divider.
+local function panel_for(px, square)
+    return 8 * square + 2 * px.gutter + 2 * px.border + px.divider
+end
+
+test("the board's part holds the smallest board and no more than the biggest, and the book keeps"
+    .. " a quarter of the screen", function()
         local px = new(PORTRAIT).px
         local least, most = Split.textLimits(632, 840, px)
-        eq(least, 210)
-        eq(840 - most, 8 * px.min_square + 2 * px.gutter + 2 * px.border + px.divider)
+        -- 632 across: 4 of borders, 158 of least room and 8 of gap leave a board of 462, squares
+        -- of 54; its part is 462 + 4 + 25, and leaves the book 349, more than its quarter (210).
+        eq({ least, most }, { 349, 541 })
+        eq(840 - least, panel_for(px, 54))
+        eq(840 - most, panel_for(px, px.min_square))
         eq(Split.fitText(632, 840, px, 10), least)
         eq(Split.fitText(632, 840, px, 2000), most)
         eq(Split.fitText(632, 840, px, 400.4), 400)
+        -- 632 across in landscape: 4, 99 of least room and 8 leave a board of 521, squares of 61.
+        least, most = Split.textLimits(840, 632, px)
+        eq({ least, most }, { 293, 541 })
+        eq(840 - least, panel_for(px, 61))
+        -- A screen too narrow for anything but the smallest board: the divider has one place, past
+        -- the book's quarter.
+        least, most = Split.textLimits(300, 840, px)
+        eq(least, most)
+        eq(840 - least, panel_for(px, px.min_square))
     end)
 
 test("a drag moves the divider along the long side of the screen", function()
@@ -426,6 +444,83 @@ test("the divider stops at its limits, and a drag across it does nothing", funct
     assert(layout:squareSize() >= layout.px.min_square)
 end)
 
+-- The length of the board's part along the split that the board with its coordinates leaves
+-- empty, inside the borders and past the divider.
+local function spare_along(layout)
+    local r = layout:rects()
+    local inner = layout:splitAxis() == "y" and r.inner.h or r.inner.w
+    return inner - r.board_frame.w
+end
+
+test("the divider stops where the board stops growing: the board fills its part, and a drag on"
+    .. " towards the book does nothing", function()
+        for _, size in ipairs(SCREENS) do
+            for _, text_first in ipairs({ true, false }) do
+                local layout = split(size)
+                if not text_first then
+                    layout:swapSplit()
+                end
+                local where = size[1] .. "x" .. size[2] .. (text_first and " first" or " second")
+                local towards_book = text_first and -1 or 1
+                local dx, dy = 0, 2000 * towards_book
+                if layout:splitAxis() == "x" then
+                    dx, dy = dy, 0
+                end
+                eq(drag(layout, layout:rects().divider, dx, dy), true, where)
+                local least = Split.textLimits(size[1], size[2], layout.px)
+                eq(layout:textLength(), least, where)
+                eq(spare_along(layout), 0, where)
+                local square = layout:squareSize()
+                eq(drag(layout, layout:rects().divider, dx / 100, dy / 100), false, where)
+                eq({ layout:textLength(), layout:squareSize() }, { least, square }, where)
+                -- One pixel back, the board is a size smaller.
+                eq(layout:setTextLength(least + 1), true, where)
+                assert(layout:squareSize() < square, where .. " the board did not shrink")
+            end
+        end
+    end)
+
+-- Whole pixels: the book's room and the limit are both whole, and the biggest board is worked out
+-- from the same whole sizes, so at its biggest the board fills its part to the pixel.
+test("wherever the divider is, a board at its biggest leaves no length of its part empty",
+    function()
+        local biggest = {}
+        Splits.sweep(function(layout, where)
+            local key = layout.screen_w .. "x" .. layout.screen_h
+            if not biggest[key] then
+                local least = Split.textLimits(layout.screen_w, layout.screen_h, layout.px)
+                local text = layout:textLength()
+                layout:setTextLength(least)
+                biggest[key] = layout:squareSize()
+                layout:setTextLength(text)
+            end
+            assert(layout:squareSize() <= biggest[key], where .. "bigger than the biggest")
+            if layout:squareSize() == biggest[key] then
+                eq(spare_along(layout), 0, where)
+            end
+        end)
+    end)
+
+test("the limits of the divider are the same whatever row of buttons shows", function()
+    for _, size in ipairs({ PORTRAIT, LANDSCAPE }) do
+        local layout = Splits.placeDivider(split(size), "biggest")
+        local text, window = layout:textLength(), layout:rects().window
+        layout:showRow("edit")
+        eq({ layout:textLength(), layout:rects().window }, { text, window })
+        eq(layout:moveDivider(layout:isTextFirst() and -50 or 50), false)
+        eq(spare_along(layout), 0)
+    end
+end)
+
+test("a share of the book saved past the limit comes back to it", function()
+    for _, size in ipairs({ PORTRAIT, LANDSCAPE }) do
+        local layout = new(size)
+        layout:usePreferences({ split = true, text_share = 0.3 })
+        eq(layout:textLength(), (Split.textLimits(size[1], size[2], layout.px)))
+        eq(spare_along(layout), 0)
+    end
+end)
+
 test("the divider is held while the finger that went down on it is down", function()
     local layout = split(PORTRAIT)
     eq(layout:isDividing(), false)
@@ -470,13 +565,13 @@ end)
 
 test("turning the screen keeps the split and the share of the book", function()
     local layout = split(PORTRAIT)
-    drag(layout, layout:rects().divider, 0, -84)
+    drag(layout, layout:rects().divider, 0, -60)
     eq(layout:setScreen(632, 840), false)
     eq(layout:setScreen(840, 632), true)
     eq(layout:isSplit(), true)
     eq(layout:splitAxis(), "x")
-    eq(layout:textLength(), 336) -- 40 % of 840
-    eq(layout:rects().reader, { x = 0, y = 0, w = 336, h = 632 })
+    eq(layout:textLength(), 360) -- 3 / 7 of 840
+    eq(layout:rects().reader, { x = 0, y = 0, w = 360, h = 632 })
 end)
 
 test("floating again after the screen turned, the window is in its default place", function()

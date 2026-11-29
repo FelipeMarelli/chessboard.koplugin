@@ -65,13 +65,28 @@ local function framed(square, px)
     return FILES * square + 2 * px.gutter
 end
 
+-- The biggest square of the board on a screen split along axis, whose length across the split
+-- is cross: the board leaves the room beside it its least (see place_board).
+local function biggest_square(axis, cross, px)
+    return square_in(cross - 2 * px.border - px.least_room[axis] - px.spacing, px)
+end
+
+-- How long the board's part is, along the split, for a board of squares of a side: the board with
+-- its coordinates, the borders and the divider.
+local function panel_for(square, px)
+    return framed(square, px) + 2 * px.border + px.divider
+end
+
 -- The least and the most room, along the split, the book can take on a screen: the board's part
--- keeps room for the smallest board, and the book keeps its least share.
+-- keeps room for the smallest board, and is never longer than the biggest board needs, as no part
+-- of it could use the rest; the book keeps its least share. The limits are those of the screen,
+-- whatever row of buttons shows beside the board.
 function Split.textLimits(screen_w, screen_h, px)
-    local long = lengths(Split.axis(screen_w, screen_h), screen_w, screen_h)
-    local panel = framed(px.min_square, px) + 2 * px.border + px.divider
-    local least = math.floor(Split.MIN_TEXT_SHARE * long + 0.5)
-    return least, math.max(least, long - panel)
+    local axis = Split.axis(screen_w, screen_h)
+    local long, cross = lengths(axis, screen_w, screen_h)
+    local least = math.max(math.floor(Split.MIN_TEXT_SHARE * long + 0.5),
+        long - panel_for(biggest_square(axis, cross, px), px))
+    return least, math.max(least, long - panel_for(px.min_square, px))
 end
 
 -- A room for the book along the split, kept within its limits.
@@ -113,7 +128,8 @@ end
 -- as big as fits while leaving the moves and the buttons their least room beside it
 -- (px.least_room, by axis: see Split.leastRoom), and never smaller than its least size: on a
 -- screen too small for both, the board keeps its least size and the room beside it gets what is
--- left. Past that, the board stops growing and stays centred.
+-- left. The part is never longer than the biggest board needs (see Split.textLimits), so the board
+-- at its biggest fills it.
 local function place_board(axis, inner, px)
     local inner_along, inner_cross = lengths(axis, inner.w, inner.h)
     local inner_a, inner_b = lengths(axis, inner.x, inner.y)
