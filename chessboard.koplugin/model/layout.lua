@@ -567,14 +567,14 @@ local function add_buttons(self, list, rect, left, right)
     end
 end
 
--- The buttons of the row shown while split, by priority in the grid beside the board
--- (Split.arrange): those that show in the grid, the three dots, or the back button they turn
+-- The buttons of the row shown while split, in the grid beside the board in the order its row
+-- says (Split.arrange): those that show in the grid, the three dots, or the back button they turn
 -- into, and, open, those of the drawer. The upper ones of the row (see model/rows.lua) are marked
 -- upper.
 local function split_buttons(self)
     local grid = self:splitRects().grid
     local row = Rows.split(self.row)
-    local placed = Split.arrange(grid, row.ids, row.navigation)
+    local placed = Split.arrange(grid, row.ids, row.navigation, row.order)
     local list = {}
     local function add(id, at)
         add_button(self, list, id, Split.cell(grid, at.column, at.row))

@@ -1,5 +1,7 @@
 -- The rows of buttons of the window, by name: which buttons each has, floating and split, and
 -- which buttons show another row instead of acting. model/layout.lua places them.
+local Split = require("model/split")
+
 local Rows = {}
 
 -- The row shown first, and the buttons the layout itself answers to: "peek" hides the window while
@@ -37,11 +39,14 @@ local OPENS = { size = "size", edit = "edit", more = "more" }
 -- takes the window back over the page. The eye has no page under the board to show, and the
 -- window is moved and sized by the divider. In the main row those that fit at a comfortable size
 -- show, the rest go in a drawer behind the three dots; the editor's shows all its buttons (all).
+-- order: how they go in the grid (see Split.arrange), by priority from the bottom, or, for the
+-- editor's palette, read from the top left.
 local SPLIT = {
     main = { ids = { "forward", "backward", "fork", "flip", "edit", "reset", "cut", "close",
-        "float", "swap", "dark", "qr" }, navigation = { "fork", "backward", "forward" } },
+        "float", "swap", "dark", "qr" }, navigation = { "fork", "backward", "forward" },
+        order = Split.BY_PRIORITY },
     edit = { ids = { "color", "king", "queen", "rook", "bishop", "knight", "pawn", Rows.BACK,
-        "clear", "erase" }, navigation = {}, all = true },
+        "clear", "erase" }, navigation = {}, all = true, order = Split.READING },
 }
 
 -- Buttons that resize the board, with how many steps each takes. Each is disabled at the limit it
@@ -62,8 +67,8 @@ function Rows.floating(name)
     return FLOATING[name]
 end
 
--- A row beside the board while split, by name: { ids, navigation, all }; nil when the row does
--- not show split.
+-- A row beside the board while split, by name: { ids, navigation, all, order }; nil when the row
+-- does not show split.
 function Rows.split(name)
     return SPLIT[name]
 end

@@ -59,6 +59,55 @@ local function plain_grid(columns, rows, count)
         drawer_rows = math.ceil(hidden / columns) }
 end
 
+-- The editor's palette, to arrange in reading order.
+local PALETTE = { "color", "king", "queen", "rook", "bishop", "knight", "pawn", "back", "clear",
+    "erase" }
+
+-- The buttons of an arrangement row by row from the top of the grid, each row from the left; an
+-- empty row of the grid as an empty list.
+local function rows_from_top(placed, grid)
+    local rows = {}
+    for row = grid.rows, 1, -1 do
+        local line = {}
+        for column = 1, grid.columns do
+            for _, at in ipairs(placed.shown) do
+                if at.column == column and at.row == row then
+                    line[#line + 1] = at.id
+                end
+            end
+        end
+        rows[#rows + 1] = line
+    end
+    return rows
+end
+
+test("a palette reads from the top left, row by row, the row not full at the bottom from the left",
+    function()
+        local function read(columns, rows)
+            local grid = plain_grid(columns, rows, #PALETTE)
+            local placed = Split.arrange(grid, PALETTE, {}, Split.READING)
+            eq(placed.more, nil)
+            eq(placed.drawer, {})
+            return rows_from_top(placed, grid)
+        end
+        eq(read(3, 4), { { "color", "king", "queen" }, { "rook", "bishop", "knight" },
+            { "pawn", "back", "clear" }, { "erase" } })
+        eq(read(4, 3), { { "color", "king", "queen", "rook" },
+            { "bishop", "knight", "pawn", "back" }, { "clear", "erase" } })
+        eq(read(5, 2), { { "color", "king", "queen", "rook", "bishop" },
+            { "knight", "pawn", "back", "clear", "erase" } })
+        -- More rows than it takes: the palette at the foot, the top row empty.
+        eq(read(5, 3), { {}, { "color", "king", "queen", "rook", "bishop" },
+            { "knight", "pawn", "back", "clear", "erase" } })
+    end)
+
+test("only a grid that hides none and steps along nothing is read in order", function()
+    assert(not pcall(Split.arrange, plain_grid(3, 2, 10), PALETTE, {}, Split.READING),
+        "a palette hid some")
+    assert(not pcall(Split.arrange, plain_grid(5, 2, 10), PALETTE, { "back" }, Split.READING),
+        "a palette had navigation")
+end)
+
 test("a cell of a grid by priority is counted from the bottom right, and the drawer above",
     function()
         local grid = plain_grid(3, 2, 10)
@@ -302,10 +351,32 @@ end)
 test("the editor's buttons split are as they were: all of them, in order, in a grid", function()
     local layout = split(PORTRAIT)
     layout:showRow("edit")
-    eq(ids_of(layout), { "color", "king", "queen", "rook", "bishop", "knight", "pawn", "back",
-        "clear", "erase" })
+    eq(ids_of(layout), PALETTE)
     eq(layout:setDrawer(true), false)
 end)
+
+-- Whether buttons, in order, read as a palette: each one right of the one before in its row, or
+-- first in the row under it, at the left of the grid; every row as long as the first but the
+-- bottom one, which may be shorter.
+local function reads_in_order(buttons)
+    local left, widths = buttons[1].rect.x, { 1 }
+    for i = 2, #buttons do
+        local before, rect = buttons[i - 1].rect, buttons[i].rect
+        if rect.y == before.y and rect.x > before.x then
+            widths[#widths] = widths[#widths] + 1
+        elseif rect.y > before.y and rect.x == left then
+            widths[#widths + 1] = 1
+        else
+            return false, buttons[i].id
+        end
+    end
+    for i = 2, #widths - 1 do
+        if widths[i] ~= widths[1] then
+            return false, "row " .. i
+        end
+    end
+    return widths[#widths] <= widths[1], "the bottom row"
+end
 
 test("a grid that hides none has rows for all its buttons, its cells from their most down",
     function()
@@ -335,6 +406,8 @@ test("wherever the divider is, on any screen and either way round, the editor's 
                     assert(not overlap(rect, buttons[j].rect), where .. button.id)
                 end
             end
+            local ok, out_of_order = reads_in_order(buttons)
+            assert(ok, where .. tostring(out_of_order) .. " out of reading order")
         end, function(layout) layout:showRow("edit") end)
     end)
 

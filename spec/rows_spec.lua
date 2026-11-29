@@ -2,6 +2,7 @@
 -- split, and which buttons show another row. Where they go is in layout_spec.lua.
 local Helper = require("helper")
 local Rows = require("model/rows")
+local Split = require("model/split")
 local eq, test = Helper.eq, Helper.test
 
 test("H05 C2: only the buttons that show a row open one, and back always opens the main row",
@@ -22,14 +23,17 @@ test("every row a button opens is a row under the board", function()
     eq(Rows.floating("nothing"), nil)
 end)
 
-test("the main row and the editor's show split, the others do not", function()
-    eq(Rows.split("main").navigation, { "fork", "backward", "forward" })
-    eq(#Rows.split("edit").ids, 10)
-    eq(Rows.split("edit").all, true)
-    eq(Rows.split("main").all, nil)
-    eq(Rows.split("size"), nil)
-    eq(Rows.split("more"), nil)
-end)
+test("the main row, by priority, and the editor's, read as a palette, show split; no other does",
+    function()
+        eq(Rows.split("main").navigation, { "fork", "backward", "forward" })
+        eq(#Rows.split("edit").ids, 10)
+        eq(Rows.split("edit").all, true)
+        eq(Rows.split("main").order, Split.BY_PRIORITY)
+        eq(Rows.split("edit").order, Split.READING)
+        eq(Rows.split("main").all, nil)
+        eq(Rows.split("size"), nil)
+        eq(Rows.split("more"), nil)
+    end)
 
 test("each split row has every button of its navigation", function()
     for _, name in ipairs({ "main", "edit" }) do

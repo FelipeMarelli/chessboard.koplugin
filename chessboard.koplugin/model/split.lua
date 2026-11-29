@@ -331,15 +331,38 @@ local function right_aligned(cells, n)
     return cells
 end
 
--- Where each button of a grid goes, as { id, column, row } for Split.cell. ids: the buttons by
--- priority; navigation: those of them that step along the line, from the left. Those that show
--- are the first ids: the navigation ones at the right end of the bottom row (from there up, if
--- the row is narrower), the others in the cells left, by priority, from the bottom row upwards and
--- from left to right. When some are hidden, the last of the cells left has the three dots (more),
--- and the hidden ones go in the drawer: rows of the same cells right above the grid, by priority
--- from the row nearest it and from left to right. A row not full is the top one, of the grid or of
--- the drawer, with its buttons on its right.
-function Split.arrange(grid, ids, navigation)
+-- The orders Split.arrange puts buttons in a grid: by priority, or as a palette is read.
+Split.BY_PRIORITY, Split.READING = "priority", "reading"
+
+-- The buttons of a grid that hides none, in reading order: from the top left, row by row
+-- downwards, in as few rows as they take at the foot of the grid; a row not full is the bottom
+-- one, with its buttons from the left.
+local function in_reading_order(grid, ids)
+    local rows = math.ceil(#ids / grid.columns)
+    local placed = { shown = {}, drawer = {} }
+    for i, id in ipairs(ids) do
+        local k = i - 1
+        placed.shown[i] = { id = id, column = 1 + k % grid.columns,
+            row = rows - math.floor(k / grid.columns) }
+    end
+    return placed
+end
+
+-- Where each button of a grid goes, as { id, column, row } for Split.cell. order: Split.READING
+-- for a grid that hides none and has no navigation, as a palette is read (see in_reading_order);
+-- else, and by default, Split.BY_PRIORITY. By priority, ids are the buttons by priority, and
+-- navigation those of them that step along the line, from the left. Those that show are the first
+-- ids: the navigation ones at the right end of the bottom row (from there up, if the row is
+-- narrower), the others in the cells left, by priority, from the bottom row upwards and from left
+-- to right. When some are hidden, the last of the cells left has the three dots (more), and the
+-- hidden ones go in the drawer: rows of the same cells right above the grid, by priority from the
+-- row nearest it and from left to right. A row not full is the top one, of the grid or of the
+-- drawer, with its buttons on its right.
+function Split.arrange(grid, ids, navigation, order)
+    if order == Split.READING then
+        assert(grid.hidden == 0 and #navigation == 0, "a grid read in order hides none")
+        return in_reading_order(grid, ids)
+    end
     local at_navigation, taken = {}, {}
     for i, id in ipairs(navigation) do
         local at = nth_cell(grid, #navigation - i, 1, true)

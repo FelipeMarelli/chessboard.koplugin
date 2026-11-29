@@ -241,7 +241,7 @@ layout:movesRoom()         -- -> nil | { rect = <rects().notation>, line = heigh
 - Buttons are laid out like a CSS flex row: if they don't fit at their size, they all shrink equally.
 - Main row, from the left: eye (while the finger is on it the window is hidden: `isHidden`), move (the only place from which a drag moves the window), flip, edit and more; on the right, fork (back to the last fork), backward and forward. Held down, the arrows go to the start and the end of the current line. The more row: back, size, reset (trash can), cut (deletes a variation), split, QR and dark; close on the right.
 - At a fork (more than one continuation of the position shown), its continuations show as chips (`setChips`, `chips`; `ui/window.lua` gives them before every repaint it asks for, with the lines): floating, in one row in the place of the move strip, unless the row shown has top buttons; split, in rows as high as a button between the moves and the grid, on the grid's columns, as many as fit while a line of moves stays (one row, as low as a line of moves, when no line stays). The chips of a row are as wide; those that do not fit are left out, never the current one.
-- Split, the main row is by priority (`model/split.lua`): as many buttons as fit at a comfortable size, in whole rows at the foot of the room beside the board, fork and the arrows at the right end of the bottom row; when not all fit, the last cell has three dots (`open_drawer`) that open a drawer with the rest right above the grid, and turn into back (`close_drawer`). The editor's row split uses the same grid but hides none of its buttons: rows for all of them, cells from their most (`split_button`) down. Split, the board is as big as fits beside the least room for the buttons and the moves (`Split.leastRoom`): three comfortable cells across in portrait; a row of them, the gap and two lines of moves in landscape. On a screen too small for both, the board keeps its least size and the room gets what is left.
+- Split, the main row is by priority (`model/split.lua`): as many buttons as fit at a comfortable size, in whole rows at the foot of the room beside the board, fork and the arrows at the right end of the bottom row; when not all fit, the last cell has three dots (`open_drawer`) that open a drawer with the rest right above the grid, and turn into back (`close_drawer`). The editor's row split uses the same grid but hides none of its buttons: rows for all of them, cells from their most (`split_button`) down, at the foot of the room, read as a palette from the top left (color, the pieces, back, clear, erase), row by row downwards, the row not full at the bottom from the left. Each split row says in `model/rows.lua` which order it takes (`order`). Split, the board is as big as fits beside the least room for the buttons and the moves (`Split.leastRoom`): three comfortable cells across in portrait; a row of them, the gap and two lines of moves in landscape. On a screen too small for both, the board keeps its least size and the room gets what is left.
 - A button that would do nothing comes with `enabled = false`, and `hit` treats it like the row between buttons (`{ zone = "button" }` without `button`). `hit` counts the thin window border as part of the neighboring zone; with the window closed it returns `nil`.
 
 **`model/rows.lua`**
@@ -249,7 +249,8 @@ layout:movesRoom()         -- -> nil | { rect = <rects().notation>, line = heigh
 ```lua
 rows.MAIN  rows.MOVE  rows.PEEK  rows.BACK  rows.OPEN_DRAWER  rows.CLOSE_DRAWER   -- ids
 rows.floating(name)   -- -> nil | { left = { id, ... }, right = { id, ... }, upper = { id, ... } | nil }
-rows.split(name)      -- -> nil (not shown split) | { ids = { id, ... }, navigation = { id, ... }, all }
+rows.split(name)      -- -> nil (not shown split) | { ids = { id, ... }, navigation = { id, ... }, all,
+                      --      order = split.BY_PRIORITY | split.READING }
 rows.count(name)      -- -> buttons of the row under the board, the upper ones included
 rows.isUpper(name, id)   rows.openedBy(id)   -- -> row name | nil   rows.resizeSteps(id)   -- -> -1 | 1 | nil
 ```
@@ -276,6 +277,7 @@ Pure numbers: `px` are the sizes in pixels as `layout` scales them, and `model/l
 
 ```lua
 split.TEXT_SHARE  split.MIN_TEXT_SHARE  split.LEAST_COLUMNS  split.LEAST_LINES  split.GRID_SHARE
+split.BY_PRIORITY  split.READING             -- the orders of arrange
 split.axis(screen_w, screen_h)               -- -> "y" (portrait: book above or below) | "x"
 split.leastRoom(sizes, axis)                 -- design pixels kept beside the board
 split.textLimits(screen_w, screen_h, px)     -- -> least, most room of the book along the split
@@ -287,11 +289,11 @@ split.rects{ screen_w, screen_h, px, text_first, text, count, navigation, all, d
 split.priorityGrid(room, px, count, navigation, all)
    -- -> { columns, rows, w, h, left, right, bottom, shown, hidden, drawer_rows }
 split.cell(grid, column, row)                -- row 1 at the bottom; rows above it are the drawer's
-split.arrange(grid, ids, navigation)         -- -> { shown = { { id, column, row }, ... }, more?, drawer }
+split.arrange(grid, ids, navigation, order)  -- -> { shown = { { id, column, row }, ... }, more?, drawer }
 split.travel(screen_w, screen_h, from_x, from_y, to_x, to_y)   -- how far the divider moved
 ```
 
-`model/layout.lua` keeps what `rects` gives until its state changes. `text` is the book's room along the split, kept within `textLimits`; the board is as big as fits beside `leastRoom`.
+`model/layout.lua` keeps what `rects` gives until its state changes. `arrange` by priority puts navigation at the right end of the bottom row and the rest from the bottom up; `READING`, only for a grid that hides none and has no navigation, from the top left, row by row down, in as few rows as it takes at the foot of the grid. `text` is the book's room along the split, kept within `textLimits`; the board is as big as fits beside `leastRoom`.
 
 **`model/sizes.lua`**
 
