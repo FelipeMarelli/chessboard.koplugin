@@ -106,10 +106,11 @@ local function split(self, on)
 end
 
 -- Opens or closes the drawer of the split screen's buttons; only the room beside the board, its
--- buttons and its moves, is repainted.
+-- buttons and its moves, is repainted. Closed, the moves show where its buttons were, and their
+-- thin text over the ghost of the buttons reads badly on e-ink: the room flashes once.
 local function set_drawer(self, open)
     if self.layout:setDrawer(open) then
-        self:refresh(self.layout:rects().controls)
+        self:refresh(self.layout:rects().controls, not open)
     end
 end
 

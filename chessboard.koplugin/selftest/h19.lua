@@ -33,12 +33,13 @@ local function shown_ids(layout)
 end
 
 -- Taps a button that opens or closes the drawer, and checks that it did, repainting only the room
--- beside the board, once.
+-- beside the board, once, with a flash when it closes.
 local function tap_drawer(t, plugin, id, open)
     local layout = plugin.layout
     tap_buttons(t, plugin, id)
     t:check(id .. (open and " opens" or " closes") .. " the drawer", layout:isDrawerOpen() == open)
-    t:repaintedOnce(id .. " repaints only the buttons and the moves", layout:rects().controls, "ui")
+    t:repaintedOnce(id .. " repaints only the buttons and the moves", layout:rects().controls,
+        open and "ui" or "flashui")
 end
 
 -- The same, with the grid taking a share of its room.
