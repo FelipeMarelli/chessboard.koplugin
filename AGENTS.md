@@ -92,7 +92,7 @@ DEPENDS ON KOREADER (no automated tests; checked with screenshots)
   ui/board.lua        paints board, pieces and marks
   ui/notation.lua     paints the strip of moves
   ui/editor.lua       paints the editor palette and tools
-  ui/theme.lua        sizes, grays, piece and icon cache
+  ui/theme.lua        drawing sizes, grays, piece and icon cache
   store.lua           reads and writes the document settings
   prefsfile.lua       reads and writes the plugin's own preferences file
   i18n.lua            translatable texts
@@ -112,6 +112,7 @@ PURE LUA (no KOReader; all with tests in spec/)
                       castling inference, validation
   model/layout.lua    window geometry: place, size, limits, states,
                       portrait and landscape, button rows, touch zones
+  model/sizes.lua     the design sizes of the window
   model/library.lua   saved positions
   model/state.lua     full state of the book, to a plain table and back
   chess/game.lua      game: move tree and cursor
@@ -227,7 +228,7 @@ layout:movesRoom()         -- -> nil | { rect = <rects().notation>, line = heigh
                            --          rows = whole lines in it, tree = whether split }
 ```
 
-- `sizes` carries design pixels defined in `ui/theme.lua`, and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip), `spacing` (gap between the board and a row that takes the place of the strip), `divider`, `split_button`, `split_cell` (comfortable side of a split button), `split_least`, `chip` (height of a row of chips, split) and `chip_pad` (least room on each side of a chip's text).
+- `sizes` carries design pixels defined in `model/sizes.lua` (`Theme.SIZES` in `ui/`), and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip), `spacing` (gap between the board and a row that takes the place of the strip), `divider`, `split_button`, `split_cell` (comfortable side of a split button), `split_least`, `chip` (height of a row of chips, split) and `chip_pad` (least room on each side of a chip's text).
 - The window shows one button row at a time, by name (`"main"`, `"size"`, the editor's). A button can open another row instead of acting (`opens`); `"back"` opens the main one; opening or closing the window goes back to the main one. To add a row, declare it in `model/layout.lua` with the button that opens it. A row can have top buttons, in the place of the move strip.
 - Buttons are laid out like a CSS flex row: if they don't fit at their size, they all shrink equally.
 - Main row, from the left: eye (while the finger is on it the window is hidden: `isHidden`), move (the only place from which a drag moves the window), flip, edit and more; on the right, fork (back to the last fork), backward and forward. Held down, the arrows go to the start and the end of the current line. The more row: back, size, reset (trash can), cut (deletes a variation), split, QR and dark; close on the right.
@@ -332,7 +333,8 @@ state.new()   state.serialize(state)   state.deserialize(table)   -- -> state, w
 chessboard.koplugin/
   _meta.lua  main.lua  i18n.lua  prefsfile.lua  selftest.lua
   chess/     rules.lua  game.lua  LICENSE-GPL-3.0
-  model/     session.lua  editor.lua  notation.lua  tree.lua  chips.lua  layout.lua  preferences.lua
+  model/     session.lua  editor.lua  notation.lua  tree.lua  chips.lua  layout.lua  sizes.lua
+             preferences.lua
   ui/        window.lua  board.lua  notation.lua  theme.lua
   assets/    pieces/merida/*.svg   icons/*.svg
   l10n/      es.lua
@@ -373,7 +375,7 @@ The only drag, moving the window, starts with `touch` and follows with `pan` and
 - Only the region that changed is marked dirty: the window, or the union of the old and new regions when the window moves, resizes or changes state. Switching button rows repaints only the row.
 - Refresh `ui` (no flash) for normal use, and `flashui` on the window when it covers new text (opening and enlarging): on the Kindle's MTK screen, `ui` let the text show through the gray squares.
 - During a drag the window jumps to the new place on release, like KOReader's `MovableContainer`; it is not drawn along the way (on the Kindle, an outline following the finger lagged about 30 s). Only the move button is marked, once, as soon as the finger lands: painted directly on screen with a `fast` refresh and `forceRePaint`, like `Button:_doFeedbackHighlight`. KOReader only sends the first `pan` after about 35 dp of movement.
-- Sizes in design pixels in `ui/theme.lua`: pixels of a 600×800 reference screen, scaled by `min(short side / 600, long side / 800)` so turning the screen does not change them. On a 6-inch screen one is about 0.18 mm. No sizes outside that file.
+- Sizes in design pixels: those of the window geometry in `model/sizes.lua`, which `ui/theme.lua` gives the interface as `Theme.SIZES` and the specs use as they are; those only for drawing in `ui/theme.lua`. Pixels of a 600×800 reference screen, scaled by `min(short side / 600, long side / 800)` so turning the screen does not change them. On a 6-inch screen one is about 0.18 mm. No sizes outside those two files.
 - Cache bitmaps are freed when the square size changes and when the book is closed.
 
 ### Board on electronic ink
@@ -395,7 +397,7 @@ The only drag, moving the window, starts with `touch` and follows with `pan` and
 - Everything `local`; no new globals. One module per file, which returns a table. `require`s at the top, in alphabetical order.
 - `PascalCase` for classes and modules, `camelCase` for methods, `snake_case` for locals and fields, `UPPERCASE` for constants.
 - Interface classes with KOReader's `:extend{}` / `:new{}`; `chess/` and `model/` use plain tables and functions.
-- No magic numbers: sizes and grays in `ui/theme.lua`; chess values as named constants.
+- No magic numbers: sizes in `model/sizes.lua` and `ui/theme.lua`, grays in `ui/theme.lua`; chess values as named constants.
 - Comments in English, only for the why or a non-obvious KOReader behavior. Each file starts with a line that says what it does.
 - Short functions. A drawing function longer than a screen is split.
 - `luacheck` with KOReader's configuration (`vendor/koreader-src/.luacheckrc`), if installed.

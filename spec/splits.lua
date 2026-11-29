@@ -1,7 +1,7 @@
 -- Split layouts for the specs of the split screen's buttons and chips: the test screens, the
 -- places of the divider, and a sweep over every place on several screens.
 local Layout = require("model/layout")
-local SIZES = require("sizes")
+local SIZES = require("model/sizes")
 local Split = require("model/split")
 
 local Splits = {}

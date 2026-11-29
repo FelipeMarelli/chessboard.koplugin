@@ -4,7 +4,7 @@ local Game = require("chess/game")
 local Helper = require("helper")
 local Layout = require("model/layout")
 local Preferences = require("model/preferences")
-local SIZES = require("sizes")
+local SIZES = require("model/sizes")
 local Session = require("model/session")
 local eq, test = Helper.eq, Helper.test
 

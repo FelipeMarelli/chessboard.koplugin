@@ -3,7 +3,7 @@
 local Helper = require("helper")
 local Layout = require("model/layout")
 local Rects = require("rects")
-local SIZES = require("sizes")
+local SIZES = require("model/sizes")
 local Split = require("model/split")
 local Splits = require("splits")
 local eq, test = Helper.eq, Helper.test

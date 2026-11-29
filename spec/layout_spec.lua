@@ -3,7 +3,7 @@ local Helper = require("helper")
 local Layout = require("model/layout")
 local Rects = require("rects")
 local Rules = require("chess/rules")
-local THEME_SIZES = require("sizes")
+local THEME_SIZES = require("model/sizes")
 local eq, test = Helper.eq, Helper.test
 
 local sq = Rules.squareFromName
