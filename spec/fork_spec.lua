@@ -264,3 +264,26 @@ for _, case in ipairs({ { 3, 90 }, { 8, 60 } }) do
         Splits.sweep(assert_fork, function(layout) forked(layout, case[1], case[2]) end)
     end)
 end
+
+-- The left and right edges of a rect.
+local function sides(rect)
+    return { rect.x, rect.x + rect.w }
+end
+
+-- The moves and the block of the chips, those there are, as wide as the grid of buttons under
+-- them: from the left of its first column to the right of its last one.
+local function assert_as_wide_as_grid(layout, where)
+    local r, grid = layout:rects(), layout:splitRects().grid
+    local edges = { Split.cell(grid, 1, 1).x, sides(Split.cell(grid, grid.columns, 1))[2] }
+    for _, part in ipairs({ "notation", "chips" }) do
+        if r[part] then
+            eq(sides(r[part]), edges, where .. part)
+        end
+    end
+end
+
+test("wherever the divider is, on any screen and either way round, the moves and the chips are as"
+    .. " wide as the grid of buttons, the editor's too, its cells at their most", function()
+        Splits.sweep(assert_as_wide_as_grid, function(layout) forked(layout, 3, 90) end)
+        Splits.sweep(assert_as_wide_as_grid, function(layout) layout:showRow("edit") end)
+    end)

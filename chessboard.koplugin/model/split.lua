@@ -183,6 +183,12 @@ local function columns_for(grid, width)
     return grid.columns
 end
 
+-- The band from top down to bottom (both from the top of the screen) as wide as a grid, so that
+-- what is in it lines up with the cells under it.
+local function over_grid(grid, top, bottom)
+    return Rect.band({ x = grid.left, w = grid.right - grid.left }, top, bottom)
+end
+
 -- The chips of a fork (args.chips, the least width of each one, and args.current, the number of
 -- the one of the current line) in the room of controls above top, the gap of the moves under them:
 -- rows of chips as high as px.chip, with the same edges as the grid, as many as they need while a
@@ -202,16 +208,16 @@ local function place_chips(controls, grid, px, args, top)
     local most = math.max(1, math.floor((room - px.notation - px.spacing) / h))
     local span = columns_for(grid, Chips.widest(needs))
     local fit = Chips.fitPerRow(#needs, math.floor(grid.columns / span), most, args.current)
-    local block = { x = grid.left, y = bottom - fit.rows * h, w = grid.right - grid.left,
-        h = fit.rows * h }
+    local block = over_grid(grid, bottom - fit.rows * h, bottom)
     local placed = Chips.place(fit, block, function(j) return column_edge(grid, j * span) end)
     return placed, block, block.y
 end
 
 -- The buttons by priority at the foot of the room beside the board, in a grid of at least columns
 -- (see Split.priorityGrid), the chips of a fork above them (see place_chips), and the moves over
--- the room left above it all, when a line fits. With the drawer open, its rows of the same cells
--- right above the grid, and neither moves nor chips: the room above the drawer is left empty.
+-- the room left above it all, as wide as the grid, when a line fits. With the drawer open, its
+-- rows of the same cells right above the grid, and neither moves nor chips: the room above the
+-- drawer is left empty.
 local function place_by_priority(controls, px, row, columns)
     local grid = Split.priorityGrid(controls, px, row.count, row.navigation, row.all, columns)
     local rows = grid.rows + (row.drawer and grid.drawer_rows or 0)
@@ -222,7 +228,7 @@ local function place_by_priority(controls, px, row, columns)
     end
     local chips, block
     chips, block, top = place_chips(controls, grid, px, row, top)
-    local moves = Rect.band(controls, controls.y, top - px.spacing)
+    local moves = over_grid(grid, controls.y, top - px.spacing)
     if px.notation > 0 and moves.h >= px.notation then
         return moves, buttons, grid, chips, block
     end
