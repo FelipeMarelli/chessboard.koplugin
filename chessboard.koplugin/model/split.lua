@@ -201,12 +201,12 @@ local function place_chips(controls, grid, px, args, top)
     return placed, block, block.y
 end
 
--- The buttons by priority at the foot of the room beside the board, the chips of a fork above them
--- (see place_chips), and the moves over the room left above it all, when a line fits. With the
--- drawer open, its rows of the same cells right above the grid, and neither moves nor chips: the
--- room above the drawer is left empty.
-local function place_by_priority(controls, px, row)
-    local grid = Split.priorityGrid(controls, px, row.count, row.navigation, row.all)
+-- The buttons by priority at the foot of the room beside the board, in a grid of at least columns
+-- (see Split.priorityGrid), the chips of a fork above them (see place_chips), and the moves over
+-- the room left above it all, when a line fits. With the drawer open, its rows of the same cells
+-- right above the grid, and neither moves nor chips: the room above the drawer is left empty.
+local function place_by_priority(controls, px, row, columns)
+    local grid = Split.priorityGrid(controls, px, row.count, row.navigation, row.all, columns)
     local rows = grid.rows + (row.drawer and grid.drawer_rows or 0)
     local top = controls.y + controls.h - rows * grid.h
     local buttons = Rect.band(controls, top, controls.y + controls.h)
@@ -222,6 +222,29 @@ local function place_by_priority(controls, px, row)
     return nil, buttons, grid, chips, block
 end
 
+-- The parts of the screen with the book text long along the split (see parts), the side of a square
+-- of the board, the board with its coordinates (frame) and the room beside it as long as the board
+-- along the split (controls), for the args of Split.rects.
+local function place_parts(args, text)
+    local axis = Split.axis(args.screen_w, args.screen_h)
+    local long, cross = lengths(axis, args.screen_w, args.screen_h)
+    local rects = parts(axis, long, cross, args.px, args.text_first, text)
+    local square, frame, controls = place_board(axis, rects.inner, args.px)
+    return rects, square, frame, beside_frame(axis, controls, frame)
+end
+
+-- The least columns of the grid of the row shown (args of Split.rects): while the board is bigger
+-- than at the default split (the book at Split.TEXT_SHARE), those of the grid there, so that a
+-- board that grows makes the cells smaller instead of dropping a column; none else.
+local function kept_columns(args)
+    local default = Split.textLength(args.screen_w, args.screen_h, args.px, Split.TEXT_SHARE)
+    if args.text >= default then
+        return nil
+    end
+    local _, _, _, controls = place_parts(args, default)
+    return Split.priorityGrid(controls, args.px, args.count, args.navigation, args.all).columns
+end
+
 -- The split placed: rects, every rect of the split, as Layout:rects names them (controls is the
 -- room beside the board, for the moves and the buttons, as long as the board along the split;
 -- chips, the block of the chips of a fork); square, the side of a square; frame, the board with
@@ -234,15 +257,12 @@ end
 -- place_chips).
 function Split.rects(args)
     local px = args.px
-    local axis = Split.axis(args.screen_w, args.screen_h)
-    local long, cross = lengths(axis, args.screen_w, args.screen_h)
-    local rects = parts(axis, long, cross, px, args.text_first, args.text)
-    local square, frame, controls = place_board(axis, rects.inner, px)
+    local rects, square, frame, controls = place_parts(args, args.text)
     local g, side = px.gutter, FILES * square
     rects.board = { x = frame.x + g, y = frame.y + g, w = side, h = side }
-    controls = beside_frame(axis, controls, frame)
     local grid, chips
-    rects.notation, rects.buttons, grid, chips, rects.chips = place_by_priority(controls, px, args)
+    rects.notation, rects.buttons, grid, chips, rects.chips =
+        place_by_priority(controls, px, args, kept_columns(args))
     rects.controls = controls
     return { rects = rects, square = square, frame = frame, grid = grid, chips = chips }
 end
@@ -253,7 +273,8 @@ end
 -- priority, in a grid at the foot of the room beside the board; when not all fit, the last cell
 -- has the three dots, which open a drawer with the others right above the grid, in place of the
 -- moves. A row that hides none, as the editor's, shows them all in the same grid, its cells up to
--- their most instead of the comfortable size.
+-- their most instead of the comfortable size. A board bigger than at the default split leaves the
+-- grid the columns it has there, its cells smaller (see kept_columns).
 
 -- The most of the height of its room the grid takes, unless it needs more for its least cells.
 Split.GRID_SHARE = 1 / 3
@@ -263,13 +284,21 @@ Split.LEAST_OTHERS = 2
 -- The fewest columns of the grid.
 local MIN_COLUMNS = 2
 
--- The grid of want.count buttons with cells at most side high: columns as many as fit at the
--- comfortable size (want.comfortable), or at side when smaller; rows as many as its share of the
--- room holds, but never fewer than its least cells (want.least) need nor more than all the buttons
--- do; and how many rows the drawer takes.
+-- How many columns a grid has in room with cells at most side wide: as many as fit at the
+-- comfortable size (want.comfortable), or at side when smaller, and never fewer than want.columns
+-- while they fit at the least side (want.smallest).
+local function columns_in(room, want, side)
+    local fit = math.floor(room.w / math.min(side, want.comfortable))
+    local kept = math.min(want.columns or 0, math.floor(room.w / want.smallest))
+    return math.max(MIN_COLUMNS, fit, kept)
+end
+
+-- The grid of want.count buttons with cells at most side high: its columns (see columns_in); rows
+-- as many as its share of the room holds, but never fewer than its least cells (want.least) need
+-- nor more than all the buttons do; and how many rows the drawer takes.
 local function grid_of(room, px, want, side)
     local count = want.count
-    local columns = math.max(MIN_COLUMNS, math.floor(room.w / math.min(side, want.comfortable)))
+    local columns = columns_in(room, want, side)
     local w = math.floor(room.w / columns)
     local capped = px.split_button > 0 and w >= px.split_button
     if capped then
@@ -300,15 +329,16 @@ end
 -- before a column is dropped), split_button (the most; 0 for no limit) and split_least (the least
 -- side of a cell). Its cells are as big as fit, from the comfortable size down to the least, with
 -- room left for a line of moves and for the drawer. With all, it hides none: it has rows for all
--- of them, and its cells start from the most instead of the comfortable size. Returns columns,
--- rows, the least size of a cell (w, h), the left and right edges of the grid and its bottom
--- (left, right, bottom), how many buttons it shows (shown; the three dots are not counted) and
--- how many it hides (hidden), and the rows of the drawer. The grid spans the width of room unless
--- its cells are at their most; then it is at the right of room.
-function Split.priorityGrid(room, px, count, navigation, all)
+-- of them, and its cells start from the most instead of the comfortable size. With columns, it
+-- keeps at least that many, their cells under the comfortable size, while they fit at the least.
+-- Returns columns, rows, the least size of a cell (w, h), the left and right edges of the grid and
+-- its bottom (left, right, bottom), how many buttons it shows (shown; the three dots are not
+-- counted) and how many it hides (hidden), and the rows of the drawer. The grid spans the width of
+-- room unless its cells are at their most; then it is at the right of room.
+function Split.priorityGrid(room, px, count, navigation, all, columns)
     local smallest = math.max(px.split_least, 1)
     local least = all and count or math.min(count, navigation + Split.LEAST_OTHERS + 1)
-    local want = { count = count, least = least,
+    local want = { count = count, least = least, columns = columns, smallest = smallest,
         comfortable = math.max(all and px.split_button or px.split_cell, smallest) }
     local side = math.floor(room.w / math.max(MIN_COLUMNS, math.floor(room.w / want.comfortable)))
     local grid

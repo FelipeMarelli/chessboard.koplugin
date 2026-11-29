@@ -162,6 +162,21 @@ test("a grid by priority takes as many columns as fit at the comfortable size, n
         eq({ grid.columns, grid.w, grid.h }, { 2, 80, 80 })
     end)
 
+test("a grid by priority keeps the columns it is given, its cells under the comfortable size, while"
+    .. " they fit at the least", function()
+        local px = { split_cell = 60, split_button = 80, split_least = 39, notation = 26,
+            spacing = 8 }
+        local room = { x = 0, y = 0, w = 150, h = 400 }
+        eq(Split.priorityGrid(room, px, 10, 2).columns, 2)
+        local kept = Split.priorityGrid(room, px, 10, 2, false, 3)
+        eq({ kept.columns, kept.w, kept.h }, { 3, 50, 50 })
+        -- More columns than fit at the least: as many as do, the rest in the drawer.
+        kept = Split.priorityGrid({ x = 0, y = 0, w = 100, h = 400 }, px, 10, 2, false, 3)
+        eq({ kept.columns, kept.w }, { 2, 50 })
+        -- Fewer than fit at the comfortable size: as many as fit.
+        eq(Split.priorityGrid({ x = 0, y = 0, w = 250, h = 400 }, px, 10, 2, false, 3).columns, 4)
+    end)
+
 test("a grid by priority gets smaller cells where the drawer or a line of moves would not fit",
     function()
         local px = { split_cell = 60, split_button = 80, split_least = 39, notation = 26,
@@ -174,25 +189,29 @@ test("a grid by priority gets smaller cells where the drawer or a line of moves 
 
 -- Expected grids --------------------------------------------------------------------------------
 
+-- The grid in portrait at the default split, closed and with its drawer open.
+local PORTRAIT_CLOSED = { { "flip", "edit", DOTS }, { "fork", "backward", "forward" } }
+local PORTRAIT_OPEN = { { "qr" }, { "float", "swap", "dark" }, { "reset", "cut", "close" },
+    { "flip", "edit", BACK }, { "fork", "backward", "forward" } }
+
 test("at the default split, two rows of three in portrait, one row in landscape", function()
     local closed, open = grids(split(PORTRAIT))
-    eq(closed, { { "flip", "edit", DOTS }, { "fork", "backward", "forward" } })
-    eq(open, { { "qr" }, { "float", "swap", "dark" }, { "reset", "cut", "close" },
-        { "flip", "edit", BACK }, { "fork", "backward", "forward" } })
+    eq(closed, PORTRAIT_CLOSED)
+    eq(open, PORTRAIT_OPEN)
     closed, open = grids(split(LANDSCAPE))
     eq(closed, { { "flip", "edit", DOTS, "fork", "backward", "forward" } })
     eq(open, { { "qr" }, { "reset", "cut", "close", "float", "swap", "dark" },
         { "flip", "edit", BACK, "fork", "backward", "forward" } })
 end)
 
--- The board gives way to the least room beside it (Split.leastRoom): two columns across in
--- portrait, a row of cells and a line of moves in landscape.
-test("the board at its biggest: three rows of two in portrait, one row in landscape, with the dots",
-    function()
+-- The board gives way to the least room beside it (Split.leastRoom): in portrait the grid keeps
+-- the columns of the default split, its cells smaller; in landscape the room is wider, a row of
+-- cells and a line of moves.
+test("the board at its biggest: two rows of three in portrait, as at the default split, one row in"
+    .. " landscape, with the dots", function()
         local closed, open = grids(place_divider(split(PORTRAIT), "biggest"))
-        eq(closed, { { "edit", DOTS }, { "flip", "fork" }, { "backward", "forward" } })
-        eq(open, { { "qr" }, { "swap", "dark" }, { "close", "float" }, { "reset", "cut" },
-            { "edit", BACK }, { "flip", "fork" }, { "backward", "forward" } })
+        eq(closed, PORTRAIT_CLOSED)
+        eq(open, PORTRAIT_OPEN)
         closed, open = grids(place_divider(split(LANDSCAPE), "biggest"))
         eq(closed, { { "flip", "edit", "reset", "cut", "close", "float", DOTS, "fork", "backward",
             "forward" } })
@@ -551,10 +570,24 @@ test("wherever the divider is, on any screen and either way round, the grid keep
         Splits.sweep(assert_any_room)
     end)
 
--- In landscape the least room is a row of cells and a line of moves; the drawer, open, needs a row
--- of its own over the grid where the line was, so the cells are as high as half the room.
-test("the sweep reaches the least room beside the board, where the cells keep their comfortable"
-    .. " size in portrait, and in landscape are as big as the grid and its drawer fit", function()
+-- The grid of a row at the default split on a screen, kept by the screen and the row.
+local default_grids = {}
+local function default_grid(layout)
+    local key = layout.screen_w .. "x" .. layout.screen_h .. " " .. layout:shownRow()
+    if not default_grids[key] then
+        local fresh = split({ layout.screen_w, layout.screen_h })
+        fresh:showRow(layout:shownRow())
+        default_grids[key] = fresh:splitRects().grid
+    end
+    return default_grids[key]
+end
+
+-- In portrait the grid keeps the columns of the default split. In landscape the least room is a
+-- row of cells and a line of moves; the drawer, open, needs a row of its own over the grid where
+-- the line was, so the cells are as high as half the room.
+test("the sweep reaches the least room beside the board, where the cells keep the columns of the"
+    .. " default split in portrait, and in landscape are as big as the grid and its drawer fit",
+    function()
         for _, size in ipairs(Splits.SWEEP) do
             local layout = place_divider(split(size), "biggest")
             local r, axis = layout:rects(), layout:splitAxis()
@@ -565,17 +598,35 @@ test("the sweep reaches the least room beside the board, where the cells keep th
                 .. ", least " .. least)
             local grid = layout:splitRects().grid
             local rows = grid.rows + grid.drawer_rows
+            if axis == "y" then
+                eq(grid.columns, default_grid(layout).columns, where .. "columns")
+            end
             for _, button in ipairs(layout:buttons()) do
                 local side = math.min(button.rect.w, button.rect.h)
-                if axis == "y" then
-                    assert(side >= layout.px.split_cell, where .. button.id
-                        .. " smaller than comfortable")
-                else
-                    assert(side >= layout.px.split_least, where .. button.id .. " too small")
-                    assert(rows * (button.rect.h + 1) > across, where .. button.id
-                        .. " could be bigger")
-                end
+                assert(side >= layout.px.split_least, where .. button.id .. " too small")
+                assert(axis == "y" or rows * (button.rect.h + 1) > across, where .. button.id
+                    .. " could be bigger")
             end
             assert(rows * grid.h <= r.controls.h, where .. "the drawer does not fit")
         end
+    end)
+
+-- The grid of the row shown never has fewer columns, nor shows fewer buttons, than at the default
+-- split while the board is bigger.
+local function assert_keeps_columns(layout, where)
+    local default_text = Split.textLength(layout.screen_w, layout.screen_h, layout.px,
+        Split.TEXT_SHARE)
+    if layout:textLength() >= default_text then
+        return
+    end
+    local grid, default = layout:splitRects().grid, default_grid(layout)
+    assert(grid.columns >= default.columns, where .. "fewer columns: " .. grid.columns)
+    assert(grid.shown >= default.shown, where .. "fewer buttons: " .. grid.shown)
+end
+
+test("wherever the divider is, on any screen and either way round, a board bigger than at the"
+    .. " default split leaves the grid its columns there, the main row's and the editor's",
+    function()
+        Splits.sweep(assert_keeps_columns)
+        Splits.sweep(assert_keeps_columns, function(layout) layout:showRow("edit") end)
     end)

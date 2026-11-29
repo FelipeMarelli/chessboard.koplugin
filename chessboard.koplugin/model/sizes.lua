@@ -16,8 +16,9 @@ local Sizes = {
     split_button = 80, -- the biggest a button gets, split; the room left is between the board
                        -- and the buttons
     split_cell = 60, -- the comfortable side of a button of the main row, split: the least before a
-                     -- column of them is dropped and the rest go behind the three dots (H19); the
-                     -- least room beside the board in landscape is made of it (Split.leastRoom)
+                     -- column of them is dropped and the rest go behind the three dots (H19), but
+                     -- for those of the default split while the board is bigger; the least room
+                     -- beside the board in landscape is made of it (Split.leastRoom)
     split_room = 150, -- the least room beside the board in portrait, split, that the board gives
                       -- way to: two columns of buttons of 75 (Split.leastRoom)
     split_least = 39, -- the least side of a button, split, when the room is too small for the
