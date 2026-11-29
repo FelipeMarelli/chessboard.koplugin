@@ -97,6 +97,26 @@ test("C3: at the start no move is current, and the first line counts as the curr
         eq(show_with(all_parts(rows), "current"), "")
     end)
 
+-- The width of a move does not depend on whether it is the current one (ui/notation.lua measures
+-- every text at its bold width, as Parts.widthOf does not look at current either): stepping along
+-- the current line changes which parts are bold, never how the lines wrap.
+test("C3: stepping along the current line keeps every line, its text and its indent, in place",
+    function()
+        for _, room in ipairs({ 12, 20, 40 }) do
+            local game = Games.back(Games.notes(), 4)
+            local before = drawn(game, room, 2)
+            local steps = 0
+            while game:forward() do
+                steps = steps + 1
+                eq(drawn(game, room, 2), before, "room " .. room .. ", forward " .. steps)
+            end
+            while game:back() do
+                eq(drawn(game, room, 2), before, "room " .. room .. ", back")
+            end
+            eq(steps, 4)
+        end
+    end)
+
 -- 4. Which lines show ------------------------------------------------------------------------------
 
 test("C4: all the lines when they fit", function()

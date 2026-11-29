@@ -3,7 +3,8 @@
 -- variation and inside one nested in it. Split, the tree indented, inside the nested variation, on
 -- the main line and on a fork with its chips; a step repaints the window once and a tap on the
 -- tree does nothing. With more variations, a tree that needs the window of lines, at each place of
--- the divider and with the drawer open, stepping back and on again without a jump; and dark.
+-- the divider and with the drawer open, stepping on and back again with its lines in place; and
+-- dark.
 local Helpers = require("selftest/helpers")
 local Strip = require("ui/notation")
 
@@ -172,11 +173,15 @@ local function e01b(t, plugin)
     step(function()
         divider_to(t, layout, divider_places(layout)[1][2])
         t.lines = shown_lines(plugin)
-        tap_buttons(t, plugin, "backward", "forward")
+        tap_buttons(t, plugin, "forward")
     end)
     step(function()
-        t:check("stepping back and on again shows the same lines", shown_lines(plugin) == t.lines,
-            shown_lines(plugin))
+        t:check("stepping on inside the lines shown keeps their texts where they were",
+            shown_lines(plugin) == t.lines, shown_lines(plugin))
+        tap_buttons(t, plugin, "backward")
+    end)
+    step(function()
+        t:check("and stepping back again too", shown_lines(plugin) == t.lines, shown_lines(plugin))
         t:check("a tree that needs the window of lines shows the current move", tree_shown(plugin))
         tap_closing_drawer(t, plugin, "dark")
     end)

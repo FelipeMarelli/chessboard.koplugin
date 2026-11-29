@@ -62,7 +62,9 @@ end
 -- The measurers made, by the size of the text: each one keeps the widths it measured.
 local measurers = {}
 
--- The width of each part, measuring each text once.
+-- The width of each part, measuring each text once. A text is as wide as it is in bold, whether it
+-- is of the current move or not (drawn regular, it starts at the left of that room), so that
+-- stepping along the moves changes which are bold but never how the lines wrap.
 local function measurer(sizes)
     if measurers[sizes.text] then
         return measurers[sizes.text]
@@ -73,13 +75,12 @@ local function measurer(sizes)
         if part.kind ~= "text" then
             return sizes[part.kind]
         end
-        local key = (part.current and "b:" or "r:") .. part.text
-        if not widths[key] then
-            local text = text_widget(part, sizes)
-            widths[key] = text:getSize().w
+        if not widths[part.text] then
+            local text = text_widget({ text = part.text, current = true }, sizes)
+            widths[part.text] = text:getSize().w
             text:free()
         end
-        return widths[key]
+        return widths[part.text]
     end
     return measurers[sizes.text]
 end
