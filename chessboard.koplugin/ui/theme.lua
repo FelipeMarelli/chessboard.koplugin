@@ -109,9 +109,12 @@ Theme.STATUS = {
 -- move, and the parenthesis before the variation shown. bar: the gray of the bar on the left of
 -- each variation of the tree, bar_width wide and bar_gap before its text, so that its depth reads
 -- as a count of bars, starting bar_inset under the top of its first line so that two variations
--- one after another show as two; in color when the variation is on the current line.
+-- one after another show as two; in color when the variation is on the current line. box: the
+-- ground of the text, a box filling the room of the moves on the ground around it (background); the
+-- same gray drawn light, so that no box shows.
 Theme.NOTATION = {
     background = Theme.GRAY.surface,
+    box = Theme.GRAY.surface,
     color = gray(0x00),
     off_line = gray(0x66),
     bar = gray(0x99),
@@ -150,18 +153,22 @@ Theme.SIDE = {
 
 -- The grays of the window drawn dark, by the table of Theme and the field they replace. The
 -- frame stays black, against the page. The board is darker too, but keeps the contrast of the
--- pieces: black ones on a darker square, white ones on a lighter one.
+-- pieces: black ones on a darker square, white ones on a lighter one. The text of the moves goes on
+-- a box in the gray of the strips of the coordinates, darker than the ground around it, as light
+-- text on the mid gray ghosted on the Kindle; its grays are chosen to read on it (not yet tried on
+-- the Kindle).
+local DARK_GRAY = { surface = gray(0x44), row = gray(0x44), light_square = gray(0xBB),
+    dark_square = gray(0x88), gutter = gray(0x22) }
 local DARK = {
-    GRAY = { surface = gray(0x44), row = gray(0x44), light_square = gray(0xBB),
-        dark_square = gray(0x88), gutter = gray(0x22) },
+    GRAY = DARK_GRAY,
     BUTTON = { ground = gray(0x44), tray = gray(0xAA), face = gray(0x22), ink = gray(0xFF),
         down = gray(0x88), down_ink = gray(0xFF) },
     DIVIDER = { held = gray(0x88), grip = gray(0xBB) },
     MARK = { selected = gray(0x00), target = gray(0x22), capture = gray(0x22),
         check = gray(0x44) },
     STATUS = { color = gray(0xFF) },
-    NOTATION = { background = gray(0x44), color = gray(0xFF), off_line = gray(0xBB),
-        bar = gray(0x88) },
+    NOTATION = { background = gray(0x44), box = DARK_GRAY.gutter, color = gray(0xFF),
+        off_line = gray(0xAA), bar = gray(0x77) },
     LABEL = { on_gutter = gray(0xFF), on_light = gray(0x44), on_dark = gray(0xFF) },
 }
 

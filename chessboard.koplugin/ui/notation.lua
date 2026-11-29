@@ -160,11 +160,13 @@ local function paint_bars(bb, row, bars, left)
     end
 end
 
--- Paints the room of the moves with its lines (see Strip.lines), one under another from its top,
--- each from its left and its indent after its bars, inside the pad at both ends.
+-- Paints the room of the moves, a box on its ground, with its lines (see Strip.lines), one under
+-- another from its top, each from its left and its indent after its bars, inside the pad at both
+-- ends.
 function Strip.paint(bb, room, session)
     local rect = room.rect
     Kit.fill(bb, rect, Theme.NOTATION.background)
+    Kit.box(bb, rect, Theme.NOTATION.box)
     local lines, sizes, width_of = Strip.lines(room, session)
     local left = rect.x + sizes.pad
     for i, line in ipairs(lines) do

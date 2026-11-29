@@ -61,11 +61,14 @@ function Kit.fade(bb, x, y, side, gray, by)
         bb.setPixelBlend)
 end
 
--- A rect filled with rounded corners, rounded by the share round of its shorter side.
--- paintRoundedRect leaves them jagged: a thin anti-aliased border of the same gray goes over its
--- edge.
-local function rounded(bb, rect, round, color)
-    local radius = math.floor(math.min(rect.w, rect.h) * round + 0.5)
+-- The radius of the corners of a card side pixels high: Theme.BUTTON.round of it.
+local function radius_of(side)
+    return math.floor(side * Theme.BUTTON.round + 0.5)
+end
+
+-- A rect filled with corners rounded by radius. paintRoundedRect leaves them jagged: a thin
+-- anti-aliased border of the same gray goes over its edge.
+local function rounded(bb, rect, radius, color)
     bb:paintRoundedRect(rect.x, rect.y, rect.w, rect.h, color, radius)
     bb:paintBorder(rect.x, rect.y, rect.w, rect.h, Theme.px(Theme.BUTTON.stroke), color, radius,
         true)
@@ -97,7 +100,8 @@ function Kit.button(bb, cell, look, paint_face)
     local under = look.bare and ground or (look.down and style.down or style.face)
     Kit.fill(bb, cell, ground)
     if not look.bare then
-        rounded(bb, card_of(cell), style.round, under)
+        local card = card_of(cell)
+        rounded(bb, card, radius_of(card.w), under)
     end
     paint_face(bb, cell, look.down and style.down_ink or style.ink)
     if look.dim then
@@ -113,8 +117,15 @@ function Kit.chip(bb, cell, paint_face)
     local style = Theme.BUTTON
     Kit.fill(bb, cell, style.ground)
     local card = Rect.inset(cell, Theme.px(style.gap))
-    rounded(bb, card, style.round, style.face)
+    rounded(bb, card, radius_of(math.min(card.w, card.h)), style.face)
     paint_face(bb, card, style.ink)
+end
+
+-- A box filling rect in a gray, with the corners of the card of a chip (as high as a button of the
+-- floating window): the ground of the text of the moves.
+function Kit.box(bb, rect, color)
+    local card = Theme.px(Theme.SIZES.chip) - 2 * Theme.px(Theme.BUTTON.gap)
+    rounded(bb, rect, radius_of(card), color)
 end
 
 return Kit
