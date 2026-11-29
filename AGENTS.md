@@ -104,6 +104,8 @@ PURE LUA (no KOReader; all with tests in spec/)
 
   model/session.lua   interaction with the board: selection, targets,
                       pending promotion, marks to show, active buttons
+  model/scoresheet.lua  the moves as the window shows them: chips of a fork,
+                      the strip, the lines of the room of the moves
   model/notation.lua  the moves written as in a book
   model/tree.lua      the tree of moves as indented lines, and the current
                       line with its marks
@@ -111,9 +113,14 @@ PURE LUA (no KOReader; all with tests in spec/)
   model/preferences.lua  the choices kept across books, to a plain table and back
   model/editor.lua    editing session: tool, place, erase, turn,
                       castling inference, validation
-  model/layout.lua    window geometry: place, size, limits, states,
-                      portrait and landscape, button rows, touch zones
+  model/layout.lua    window state and geometry: place, size, limits, states,
+                      portrait and landscape, touch zones, drags
+  model/rows.lua      the rows of buttons, floating and split
+  model/floating.lua  geometry of the window floating over the page
+  model/split.lua     geometry of the split screen and its grid of buttons
+  model/rect.lua      rectangles as plain tables
   model/sizes.lua     the design sizes of the window
+  model/export.lua    the game as PGN and as a lichess link
   model/library.lua   saved positions
   model/state.lua     full state of the book, to a plain table and back
   chess/game.lua      game: move tree and cursor
@@ -230,12 +237,65 @@ layout:movesRoom()         -- -> nil | { rect = <rects().notation>, line = heigh
 ```
 
 - `sizes` carries design pixels defined in `model/sizes.lua` (`Theme.SIZES` in `ui/`), and `scale` is `layout.scaleFor` the screen: `row`, `button`, `border`, `margin`, `min_square`, `size_step`, `notation` (height of the move strip; 0 or nothing, no strip), `spacing` (gap between the board and a row that takes the place of the strip), `divider`, `split_button`, `split_cell` (comfortable side of a split button), `split_least`, `chip` (height of a row of chips, split) and `chip_pad` (least room on each side of a chip's text).
-- The window shows one button row at a time, by name (`"main"`, `"size"`, the editor's). A button can open another row instead of acting (`opens`); `"back"` opens the main one; opening or closing the window goes back to the main one. To add a row, declare it in `model/layout.lua` with the button that opens it. A row can have top buttons, in the place of the move strip.
+- The window shows one button row at a time, by name (`"main"`, `"size"`, the editor's). A button can open another row instead of acting (`opens`); `"back"` opens the main one; opening or closing the window goes back to the main one. To add a row, declare it in `model/rows.lua` with the button that opens it. A row can have top buttons, in the place of the move strip.
 - Buttons are laid out like a CSS flex row: if they don't fit at their size, they all shrink equally.
 - Main row, from the left: eye (while the finger is on it the window is hidden: `isHidden`), move (the only place from which a drag moves the window), flip, edit and more; on the right, fork (back to the last fork), backward and forward. Held down, the arrows go to the start and the end of the current line. The more row: back, size, reset (trash can), cut (deletes a variation), split, QR and dark; close on the right.
 - At a fork (more than one continuation of the position shown), its continuations show as chips (`setChips`, `chips`; `ui/window.lua` gives them before every repaint it asks for, with the lines): floating, in one row in the place of the move strip, unless the row shown has top buttons; split, in rows as high as a button between the moves and the grid, on the grid's columns, as many as fit while a line of moves stays (one row, as low as a line of moves, when no line stays). The chips of a row are as wide; those that do not fit are left out, never the current one.
 - Split, the main row is by priority (`model/split.lua`): as many buttons as fit at a comfortable size, in whole rows at the foot of the room beside the board, fork and the arrows at the right end of the bottom row; when not all fit, the last cell has three dots (`open_drawer`) that open a drawer with the rest right above the grid, and turn into back (`close_drawer`). The editor's row split uses the same grid but hides none of its buttons: rows for all of them, cells from their most (`split_button`) down. Split, the board is as big as fits beside the least room for the buttons and the moves (`Split.leastRoom`): three comfortable cells across in portrait; a row of them, the gap and two lines of moves in landscape. On a screen too small for both, the board keeps its least size and the room gets what is left.
 - A button that would do nothing comes with `enabled = false`, and `hit` treats it like the row between buttons (`{ zone = "button" }` without `button`). `hit` counts the thin window border as part of the neighboring zone; with the window closed it returns `nil`.
+
+**`model/rows.lua`**
+
+```lua
+rows.MAIN  rows.MOVE  rows.PEEK  rows.BACK  rows.OPEN_DRAWER  rows.CLOSE_DRAWER   -- ids
+rows.floating(name)   -- -> nil | { left = { id, ... }, right = { id, ... }, upper = { id, ... } | nil }
+rows.split(name)      -- -> nil (not shown split) | { ids = { id, ... }, navigation = { id, ... }, all }
+rows.count(name)      -- -> buttons of the row under the board, the upper ones included
+rows.isUpper(name, id)   rows.openedBy(id)   -- -> row name | nil   rows.resizeSteps(id)   -- -> -1 | 1 | nil
+```
+
+The rows only say which buttons there are, in order; `model/layout.lua` places them. Split, `ids` are by priority and `navigation` the ones that step along the line, at the right end of the bottom row; `all` (the editor's) hides none.
+
+**`model/floating.lua`**
+
+```lua
+floating.maxSquare(screen_w, screen_h, px)    floating.fittedSquare(size, screen_w, screen_h, px)
+floating.defaultSquare(screen_w, screen_h, px)   floating.framedSide(square, px)
+floating.fitsOneRow(count, square, px)        floating.stripHeight(one_row, px)
+floating.size(square, px, strip)              -- -> w, h
+floating.defaultPlace(w, h, screen_w, screen_h, px)   -- -> x, y   (centred, at the bottom)
+floating.fitted(x, y, w, h, screen_w, screen_h, margin)   -- -> window rect, kept on the screen
+floating.rects(window, square, px, strip, strip_kind)    -- -> { window, inner, board, buttons,
+                                              --      notation | chips }, frame
+floating.placeButtons(rect, left, right, width)   -- -> { { id, rect }, ... }
+```
+
+Pure numbers: `px` are the sizes in pixels as `layout` scales them, and `model/layout.lua` keeps the place and the square. `placeButtons` lays out a row like a CSS flex row: left ones from the left, right ones from the right, all narrowed equally when they do not fit at `width`.
+
+**`model/split.lua`**
+
+```lua
+split.TEXT_SHARE  split.MIN_TEXT_SHARE  split.LEAST_COLUMNS  split.LEAST_LINES  split.GRID_SHARE
+split.axis(screen_w, screen_h)               -- -> "y" (portrait: book above or below) | "x"
+split.leastRoom(sizes, axis)                 -- design pixels kept beside the board
+split.textLimits(screen_w, screen_h, px)     -- -> least, most room of the book along the split
+split.fitText(screen_w, screen_h, px, text)  split.textLength(screen_w, screen_h, px, share)
+split.shareOf(screen_w, screen_h, text)
+split.rects{ screen_w, screen_h, px, text_first, text, count, navigation, all, drawer, chips, current }
+   -- -> { rects = { window, inner, reader, divider, board, controls, buttons, notation?, chips? },
+   --      square, frame, grid = <priorityGrid>, chips = { { index, rect }, ... } }
+split.priorityGrid(room, px, count, navigation, all)
+   -- -> { columns, rows, w, h, left, right, bottom, shown, hidden, drawer_rows }
+split.cell(grid, column, row)                -- row 1 at the bottom; rows above it are the drawer's
+split.arrange(grid, ids, navigation)         -- -> { shown = { { id, column, row }, ... }, more?, drawer }
+split.travel(screen_w, screen_h, from_x, from_y, to_x, to_y)   -- how far the divider moved
+```
+
+`model/layout.lua` keeps what `rects` gives until its state changes. `text` is the book's room along the split, kept within `textLimits`; the board is as big as fits beside `leastRoom`.
+
+**`model/sizes.lua`**
+
+A plain table of design pixels (see `sizes` above): `layout.new` takes it, `ui/theme.lua` gives it to the interface as `Theme.SIZES`, and the specs use it as it is.
 
 **`model/session.lua`**
 
@@ -269,6 +329,19 @@ session:view()
 `deletion` words the question the cut button asks before `deleteVariation`: `text` is the i18n key, singular or plural by `count` (every move deleting it deletes), and `moves` its first three moves along its main line as the lichess PGN writes them, with an ellipsis when there are more; `ui/` fills `%1` and `%2` with `I18n.template`. `resetting` words the question the trash can of the main row asks before `reset`, the same way, with `count` every move of the game; with no moves there is none, and the trash can starts over at once. Both questions are a KOReader `ConfirmBox` with Cancel and Delete; Cancel changes and repaints nothing. The editor's trash can (`clearBoard`) does not ask. `navigate` clears the selection and any pending promotion. The chips of a fork show when it is reached going on (forward, a move, a chip, the fork button, a cut), not going back (backward, held or not), so that stepping back does not look like a call to choose; they stay as they are until the position changes. On a fork with its chips hidden, `navigate("fork")` shows them without moving; otherwise it goes to the fork behind. Whether they show is not saved: a session given a game on a fork shows none. While a promotion is pending, the choices are queen, knight, rook and bishop, in the file of the promotion square toward the center; a tap elsewhere (or outside the board) cancels it, and meanwhile the window does not move. The editor edits the starting position: it starts from the visible position; its color button sets both the piece color and the side to move; `clearBoard` sets the starting position and, if already there, empties the board; `finishEdit` starts a new game only if the position changed and is valid, otherwise the game and its line stay. While editing, the notation carries no moves.
 
 `view().notation` is the current line around the position shown, up to 40 moves each side, with the marks of `tree.currentLine`. `notationLines` gives the lines the room of the moves shows, `room.rows` of them at most, `room.width` wide: with `room.tree` and variations, the tree of moves (`tree.lines`) in the window of lines that holds the current one (`tree.window`), which stays while the current line is in it (the first line shown is interaction state, not saved, forgotten when a new game starts); else the current line as `notation.lines` fits it, exactly as before variations. `settleLines` moves the window of lines and keeps the lines for the position shown and the room, like the chips; `ui/window.lua` calls it before every repaint it asks for. `notationLines`, called while painting, changes nothing: it gives what was settled, or works the lines out from the window settled last.
+
+**`model/scoresheet.lua`**
+
+```lua
+scoresheet.new(game)
+scoresheet:started()         -- a new game: chips hidden, the window of lines from the top
+scoresheet:moved(shows_chips)   -- the position changed, going on (true) or back
+scoresheet:chips()           scoresheet:hidesChips()   scoresheet:showChips()   scoresheet:canFork()
+scoresheet:isNumbered()      scoresheet:notation()     -- <view().notation>
+scoresheet:settleLines(width_of, room)   scoresheet:notationLines(width_of, room)
+```
+
+The session owns one and asks it for what `session:chips`, `view().notation`, `settleLines` and `notationLines` give, which it answers as described there outside the editor. What it works out is kept for the position shown until it changes.
 
 **`model/editor.lua`**
 
@@ -335,8 +408,9 @@ chessboard.koplugin/
   _meta.lua  main.lua  i18n.lua  prefsfile.lua
   selftest/  runner.lua  helpers.lua  <scenario>.lua
   chess/     rules.lua  game.lua  LICENSE-GPL-3.0
-  model/     session.lua  editor.lua  notation.lua  tree.lua  chips.lua  layout.lua  sizes.lua
-             preferences.lua
+  model/     session.lua  scoresheet.lua  editor.lua  notation.lua  tree.lua  chips.lua
+             layout.lua  rows.lua  floating.lua  split.lua  rect.lua  sizes.lua
+             preferences.lua  export.lua
   ui/        window.lua  board.lua  notation.lua  theme.lua
   assets/    pieces/merida/*.svg   icons/*.svg
   l10n/      es.lua
