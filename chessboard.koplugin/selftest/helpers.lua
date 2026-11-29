@@ -196,6 +196,12 @@ local function divider_places(layout)
         { "biggest", least }, { "smallest", most } }
 end
 
+-- Whether the board fills the length of its part along the split, with no band beside it.
+local function board_fills_part(layout)
+    local r = layout:rects()
+    return (layout:splitAxis() == "y" and r.inner.h or r.inner.w) == r.board_frame.w
+end
+
 -- The steps that take the screenshots of the split screen at each place of the divider, closed
 -- and with the drawer open when some buttons are hidden, named after name.
 local function shots_at_places(t, plugin, step, name)
@@ -206,6 +212,10 @@ local function shots_at_places(t, plugin, step, name)
         end)
         step(function()
             t:shot(name .. "_" .. place[1])
+            if place[1] == "biggest" then
+                t:check("at the biggest board the divider stops where the board fills its part",
+                    board_fills_part(layout))
+            end
             if layout:button("open_drawer") then
                 tap_buttons(t, plugin, "open_drawer")
             end
